@@ -5,11 +5,13 @@
     android:layout_height="match_parent"
     android:background="@color/wx_bg">
 
-    <!-- Main Browser Column -->
+    <!-- Main Browser Column (hidden until license is active) -->
     <LinearLayout
+        android:id="@+id/mainBrowserRoot"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <!-- Sleek Rounded Browser Top Bar -->
         <LinearLayout
@@ -1175,15 +1177,15 @@ Email: ..."
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Centered License Activation Pop-up (shown when opening Tools while locked) -->
+    <!-- Centered License Activation Page (only screen visible until activated) -->
     <FrameLayout
         android:id="@+id/licensePopupOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#CC020617"
+        android:background="#F8FAFC"
         android:clickable="true"
         android:focusable="true"
-        android:visibility="gone">
+        android:visibility="visible">
 
         <ScrollView
             android:layout_width="match_parent"
@@ -1236,7 +1238,7 @@ Email: ..."
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Enter your WXM-... key to unlock &amp; open Tools."
+                        android:text="Enter your WXM-... license key to unlock WHITE X Browser."
                         android:textColor="@color/wx_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -1253,6 +1255,7 @@ Email: ..."
                     android:text="✕"
                     android:textColor="@color/wx_text"
                     android:textSize="12.5sp"
+                    android:visibility="gone"
                     app:cornerRadius="17dp" />
             </LinearLayout>
 
@@ -1355,18 +1358,19 @@ Email: ..."
                     android:textColor="@color/wx_text"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
+                    android:visibility="gone"
                     app:cornerRadius="16dp" />
 
                 <Button
                     android:id="@+id/btnActivateLicense"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1.8"
+                    android:layout_marginStart="0dp"
+                    android:layout_weight="1"
                     android:backgroundTint="@color/wx_accent"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="Activate &amp; Open"
+                    android:text="Activate License"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
                     android:textSize="12.5sp"

@@ -9,7 +9,10 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -57,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private lateinit var mainBrowserRoot: LinearLayout
     private lateinit var etUrl: EditText
     private lateinit var progressPage: ProgressBar
     private lateinit var menuOverlay: FrameLayout
@@ -139,6 +143,8 @@ class MainActivity : AppCompatActivity() {
     private var desktopWidthPx = 620
     private var mobileZoomScale = 1.0f
     private var isLicenseUnlocked = false
+    private var hasLoadedHomeUrl = false
+    private var welcomeCheckedThisSession = false
     private var isCheckingSavedLicense = false
     private var openToolsAfterUnlock = false
     private var lastLicenseErrorMsg = ""
@@ -177,8 +183,6 @@ class MainActivity : AppCompatActivity() {
         setupWelcomePopup()
         initLicenseOnStartup()
 
-        webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
-
         // Re-check Phone license status every 5 minutes against Firestore
         val checker = object : Runnable {
             override fun run() {
@@ -210,6 +214,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         webView = findViewById(R.id.webView)
+        mainBrowserRoot = findViewById(R.id.mainBrowserRoot)
         etUrl = findViewById(R.id.etUrl)
         progressPage = findViewById(R.id.progressPage)
         menuOverlay = findViewById(R.id.menuOverlay)
@@ -319,8 +324,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupWelcomePopup() {
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
-        val hidePopup = prefs.getBoolean("wx_hide_welcome_popup", false)
-        welcomePopupOverlay.visibility = if (hidePopup) View.GONE else View.VISIBLE
+        welcomePopupOverlay.visibility = View.GONE
 
         val dismissPopup = {
             if (cbDontShowWelcome.isChecked) {
@@ -337,6 +341,18 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHANNEL_URL)))
             } catch (_: Exception) {
                 toast("Unable to open channel link")
+            }
+        }
+    }
+
+    private fun showWelcomePopupIfNeeded() {
+        if (welcomeCheckedThisSession) return
+        val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
+        val hidePopup = prefs.getBoolean("wx_hide_welcome_popup", false)
+        if (isLicenseUnlocked) {
+            welcomeCheckedThisSession = true
+            if (!hidePopup) {
+                welcomePopupOverlay.visibility = View.VISIBLE
             }
         }
     }
@@ -618,8 +634,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadHomeUrlOnce() {
+        if (!hasLoadedHomeUrl) {
+            hasLoadedHomeUrl = true
+            webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+        }
+    }
+
+    private fun applyBackdropLockEffect(locked: Boolean) {
+        mainBrowserRoot.visibility = if (locked) View.GONE else View.VISIBLE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            mainBrowserRoot.setRenderEffect(
+                if (locked) RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP) else null
+            )
+        }
+        licensePopupOverlay.setBackgroundColor(Color.parseColor("#F8FAFC"))
+    }
+
     private fun openLicensePopup(statusMsg: String = lastLicenseErrorMsg, isError: Boolean = statusMsg.isNotBlank()) {
         menuOverlay.visibility = View.GONE
+        welcomePopupOverlay.visibility = View.GONE
+        applyBackdropLockEffect(true)
+        btnCloseLicensePopup.visibility = if (isLicenseUnlocked) View.VISIBLE else View.GONE
+        btnCancelLicensePopup.visibility = if (isLicenseUnlocked) View.VISIBLE else View.GONE
+        (btnActivateLicense.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.marginStart = if (isLicenseUnlocked) (8 * resources.displayMetrics.density).toInt() else 0
+            btnActivateLicense.layoutParams = lp
+        }
         licensePopupOverlay.visibility = View.VISIBLE
         if (isCheckingSavedLicense) {
             btnActivateLicense.isEnabled = false
@@ -627,13 +668,15 @@ class MainActivity : AppCompatActivity() {
             setPopupStatus("Checking saved license...", isError = false)
         } else {
             btnActivateLicense.isEnabled = true
-            btnActivateLicense.text = "Activate & Open"
+            btnActivateLicense.text = "Activate License"
             setPopupStatus(statusMsg, isError = isError)
         }
     }
 
     private fun closeLicensePopup() {
+        if (!isLicenseUnlocked) return
         openToolsAfterUnlock = false
+        applyBackdropLockEffect(false)
         licensePopupOverlay.visibility = View.GONE
     }
 
@@ -646,7 +689,38 @@ class MainActivity : AppCompatActivity() {
         }
         if (savedKey.isNotBlank()) {
             etLicenseKey.setText(savedKey)
-            isCheckingSavedLicense = true
+            val cachedRaw = unwrapPrefString(prefs.getString("igaf-license-cache", "") ?: "")
+            var warmUnlocked = false
+            if (cachedRaw.startsWith("{")) {
+                try {
+                    val obj = JSONObject(cachedRaw)
+                    val cValid = obj.optBoolean("valid", false)
+                    val cKey = obj.optString("key", "").trim().uppercase()
+                    val cExp = obj.optLong("expiresAtMs", 0L)
+                    if (cValid && cKey == savedKey && cExp > System.currentTimeMillis()) {
+                        val cDays = obj.optInt("planDays", 0)
+                        val cHours = obj.optInt("planHours", 0)
+                        val cRem = maxOf(0L, cExp - System.currentTimeMillis())
+                        val warmRes = LicenseVerifyResult(
+                            ok = true,
+                            code = "OK",
+                            message = "Active",
+                            key = cKey,
+                            planDays = cDays,
+                            planHours = cHours,
+                            expiresAtMs = cExp,
+                            remainingMs = cRem,
+                            remainingLabel = LicenseManager.formatRemaining(cRem)
+                        )
+                        warmUnlocked = true
+                        applyNativeLicenseState(warmRes)
+                    }
+                } catch (_: Exception) {}
+            }
+            if (!warmUnlocked) {
+                isCheckingSavedLicense = true
+                openLicensePopup("Checking saved license...", isError = false)
+            }
             bgExec.execute {
                 val res = LicenseManager.verifyOrActivate(applicationContext, savedKey, false)
                 mainHandler.post {
@@ -655,7 +729,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } else {
-            showLicenseGateUi("", showPopup = false)
+            showLicenseGateUi("", showPopup = true)
         }
     }
 
@@ -664,10 +738,12 @@ class MainActivity : AppCompatActivity() {
         isLicenseUnlocked = res.ok
         if (res.ok) {
             lastLicenseErrorMsg = ""
+            applyBackdropLockEffect(false)
             licensePopupOverlay.visibility = View.GONE
             layoutMainTools.visibility = View.VISIBLE
+            loadHomeUrlOnce()
             btnActivateLicense.isEnabled = true
-            btnActivateLicense.text = "Activate & Open"
+            btnActivateLicense.text = "Activate License"
             setPopupStatus("", isError = false)
             tvToolbarMenuText.text = "Tools"
             val planTag = if (res.planHours > 0) "${res.planHours}H" else "${res.planDays}D"
@@ -682,10 +758,12 @@ class MainActivity : AppCompatActivity() {
                 openToolsAfterUnlock = false
                 menuOverlay.visibility = View.VISIBLE
                 evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.pushState();")
+            } else {
+                showWelcomePopupIfNeeded()
             }
         } else {
-            val shouldShowPopup = openToolsAfterUnlock || menuOverlay.visibility == View.VISIBLE || licensePopupOverlay.visibility == View.VISIBLE
-            showLicenseGateUi(res.message, showPopup = shouldShowPopup)
+            webView.stopLoading()
+            showLicenseGateUi(res.message, showPopup = true)
         }
         evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(res.toEngineSnapshotJson()) + ");")
     }
@@ -695,12 +773,14 @@ class MainActivity : AppCompatActivity() {
         lastVerifyResult = null
         lastLicenseErrorMsg = errMsg
         menuOverlay.visibility = View.GONE
+        welcomePopupOverlay.visibility = View.GONE
         tvToolbarMenuText.text = "🔒 Tools"
         tvLicenseHeader.text = "Locked"
         if (showPopup) {
             openLicensePopup(errMsg, isError = errMsg.isNotBlank())
         } else {
-            licensePopupOverlay.visibility = View.GONE
+            applyBackdropLockEffect(true)
+            licensePopupOverlay.visibility = View.VISIBLE
             setPopupStatus(errMsg, isError = errMsg.isNotBlank())
         }
     }
@@ -758,7 +838,7 @@ class MainActivity : AppCompatActivity() {
         menuOverlay.setOnClickListener { toggleMenu(false) }
         btnCloseLicensePopup.setOnClickListener { closeLicensePopup() }
         btnCancelLicensePopup.setOnClickListener { closeLicensePopup() }
-        licensePopupOverlay.setOnClickListener { closeLicensePopup() }
+        licensePopupOverlay.setOnClickListener { if (isLicenseUnlocked) closeLicensePopup() }
         btnContactBuyLicense.setOnClickListener {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CONTACT_URL)))
@@ -780,7 +860,6 @@ class MainActivity : AppCompatActivity() {
                 setPopupStatus("Enter your WXM-... license key.", isError = true)
                 return@setOnClickListener
             }
-            openToolsAfterUnlock = true
             btnActivateLicense.isEnabled = false
             btnActivateLicense.text = "Verifying..."
             setPopupStatus("Activating license...", isError = false)
@@ -788,7 +867,7 @@ class MainActivity : AppCompatActivity() {
                 val res = LicenseManager.verifyOrActivate(applicationContext, entered, true)
                 mainHandler.post {
                     btnActivateLicense.isEnabled = true
-                    btnActivateLicense.text = "Activate & Open"
+                    btnActivateLicense.text = "Activate License"
                     applyNativeLicenseState(res)
                     if (res.ok) toast("License Activated! Tools Unlocked.")
                 }
@@ -974,10 +1053,10 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (welcomePopupOverlay.visibility == View.VISIBLE) {
+        if (!isLicenseUnlocked || licensePopupOverlay.visibility == View.VISIBLE) {
+            if (isLicenseUnlocked) closeLicensePopup() else finish()
+        } else if (welcomePopupOverlay.visibility == View.VISIBLE) {
             welcomePopupOverlay.visibility = View.GONE
-        } else if (licensePopupOverlay.visibility == View.VISIBLE) {
-            closeLicensePopup()
         } else if (menuOverlay.visibility == View.VISIBLE) {
             toggleMenu(false)
         } else if (webView.canGoBack()) {
