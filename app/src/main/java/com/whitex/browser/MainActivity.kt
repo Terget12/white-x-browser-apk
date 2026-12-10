@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -29,6 +30,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -49,19 +51,34 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val CHANNEL_URL = "https://t.me/TheWhiteX69"
+        private const val CONTACT_URL = "https://t.me/safayet_top_sk"
+    }
+
     private lateinit var webView: WebView
     private lateinit var etUrl: EditText
     private lateinit var progressPage: ProgressBar
     private lateinit var menuOverlay: FrameLayout
     private lateinit var menuContainer: LinearLayout
-    private lateinit var layoutLicenseGate: ScrollView
+    private lateinit var licensePopupOverlay: FrameLayout
     private lateinit var layoutMainTools: LinearLayout
+    private lateinit var welcomePopupOverlay: FrameLayout
+    private lateinit var cbDontShowWelcome: CheckBox
+    private lateinit var btnWelcomeJoin: Button
+    private lateinit var btnWelcomeClose: Button
+    private lateinit var imgWelcomeLogo: ImageView
+    private lateinit var imgLicensePopupLogo: ImageView
 
+    private lateinit var tvToolbarMenuText: TextView
     private lateinit var tvLicenseHeader: TextView
     private lateinit var tvDeviceId: TextView
     private lateinit var tvActiveToolsId: TextView
     private lateinit var etLicenseKey: EditText
     private lateinit var btnActivateLicense: Button
+    private lateinit var btnCloseLicensePopup: Button
+    private lateinit var btnCancelLicensePopup: Button
+    private lateinit var btnContactBuyLicense: Button
     private lateinit var tvLicenseError: TextView
     private lateinit var tvActiveBadge: TextView
     private lateinit var tvEngineStatus: TextView
@@ -107,6 +124,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnQuickUa: Button
     private lateinit var btnQuickZoomOut: Button
     private lateinit var btnQuickZoomIn: Button
+    private lateinit var btnQuickAllClear: Button
 
     private val bgExec = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -116,11 +134,14 @@ class MainActivity : AppCompatActivity() {
     private var currentVaultKind = "saved"
     private var lastSavedText = ""
     private var lastFailedText = ""
-    private var isDesktopUa = false
+    private var isDesktopUa = true
     private var isFirefoxProfile = true
-    private var desktopWidthPx = 1260
+    private var desktopWidthPx = 620
     private var mobileZoomScale = 1.0f
     private var isLicenseUnlocked = false
+    private var isCheckingSavedLicense = false
+    private var openToolsAfterUnlock = false
+    private var lastLicenseErrorMsg = ""
     private var lastVerifyResult: LicenseVerifyResult? = null
 
     private val chromeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
@@ -130,6 +151,7 @@ class MainActivity : AppCompatActivity() {
 
     private val pickMailFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
+        if (!requireUnlocked()) return@registerForActivityResult
         try {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val txt = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
@@ -137,10 +159,10 @@ class MainActivity : AppCompatActivity() {
                 etAccountInput.setText(txt)
                 suppressingUiSync = false
                 evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setListText(" + JSONObject.quote(txt) + ");")
-                toast("Loaded mail queue file")
+                toast("Loaded mail queue")
             }
         } catch (e: Exception) {
-            toast("Could not read file: ${e.message}")
+            toast("File error: ${e.message}")
         }
     }
 
@@ -152,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupWebView()
         setupMenuListeners()
+        setupWelcomePopup()
         initLicenseOnStartup()
 
         webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
@@ -160,7 +183,7 @@ class MainActivity : AppCompatActivity() {
         val checker = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
-                val savedKey = prefs.getString("igaf-license-key", "") ?: ""
+                val savedKey = unwrapPrefString(prefs.getString("igaf-license-key", "") ?: "")
                 if (savedKey.isNotBlank()) {
                     bgExec.execute {
                         val res = LicenseManager.verifyOrActivate(applicationContext, savedKey, false)
@@ -173,20 +196,42 @@ class MainActivity : AppCompatActivity() {
         mainHandler.postDelayed(checker, 300_000L)
     }
 
+    private fun unwrapPrefString(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{"__wxTyped":1,")) {
+            return try {
+                JSONObject(trimmed).optString("v", "").trim()
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        return trimmed
+    }
+
     private fun bindViews() {
         webView = findViewById(R.id.webView)
         etUrl = findViewById(R.id.etUrl)
         progressPage = findViewById(R.id.progressPage)
         menuOverlay = findViewById(R.id.menuOverlay)
         menuContainer = findViewById(R.id.menuContainer)
-        layoutLicenseGate = findViewById(R.id.layoutLicenseGate)
+        licensePopupOverlay = findViewById(R.id.licensePopupOverlay)
         layoutMainTools = findViewById(R.id.layoutMainTools)
+        welcomePopupOverlay = findViewById(R.id.welcomePopupOverlay)
+        cbDontShowWelcome = findViewById(R.id.cbDontShowWelcome)
+        btnWelcomeJoin = findViewById(R.id.btnWelcomeJoin)
+        btnWelcomeClose = findViewById(R.id.btnWelcomeClose)
+        imgWelcomeLogo = findViewById(R.id.imgWelcomeLogo)
+        imgLicensePopupLogo = findViewById(R.id.imgLicensePopupLogo)
 
+        tvToolbarMenuText = findViewById(R.id.tvToolbarMenuText)
         tvLicenseHeader = findViewById(R.id.tvLicenseHeader)
         tvDeviceId = findViewById(R.id.tvDeviceId)
         tvActiveToolsId = findViewById(R.id.tvActiveToolsId)
         etLicenseKey = findViewById(R.id.etLicenseKey)
         btnActivateLicense = findViewById(R.id.btnActivateLicense)
+        btnCloseLicensePopup = findViewById(R.id.btnCloseLicensePopup)
+        btnCancelLicensePopup = findViewById(R.id.btnCancelLicensePopup)
+        btnContactBuyLicense = findViewById(R.id.btnContactBuyLicense)
         tvLicenseError = findViewById(R.id.tvLicenseError)
         tvActiveBadge = findViewById(R.id.tvActiveBadge)
         tvEngineStatus = findViewById(R.id.tvEngineStatus)
@@ -232,6 +277,7 @@ class MainActivity : AppCompatActivity() {
         btnQuickUa = findViewById(R.id.btnQuickUa)
         btnQuickZoomOut = findViewById(R.id.btnQuickZoomOut)
         btnQuickZoomIn = findViewById(R.id.btnQuickZoomIn)
+        btnQuickAllClear = findViewById(R.id.btnQuickAllClear)
 
         val circleOutline = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -248,18 +294,51 @@ class MainActivity : AppCompatActivity() {
             outlineProvider = circleOutline
             clipToOutline = true
         }
+        imgWelcomeLogo.apply {
+            outlineProvider = circleOutline
+            clipToOutline = true
+        }
+        imgLicensePopupLogo.apply {
+            outlineProvider = circleOutline
+            clipToOutline = true
+        }
 
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         if (prefs.contains("wx-desktop-ua")) isDesktopUa = prefs.getBoolean("wx-desktop-ua", isDesktopUa)
         if (prefs.contains("wx-firefox-ua")) isFirefoxProfile = prefs.getBoolean("wx-firefox-ua", isFirefoxProfile)
-        if (prefs.contains("wx-desktop-width")) desktopWidthPx = prefs.getInt("wx-desktop-width", desktopWidthPx).coerceIn(220, 2400)
+        if (prefs.contains("wx-desktop-width-v2")) desktopWidthPx = prefs.getInt("wx-desktop-width-v2", desktopWidthPx).coerceIn(220, 2400)
+        if (prefs.contains("wx-auto-clear-session")) swAutoClearSession.isChecked = prefs.getBoolean("wx-auto-clear-session", swAutoClearSession.isChecked)
         swDesktopUa.isChecked = isDesktopUa
         swFirefoxProfile.isChecked = isFirefoxProfile
         updateZoomLabel()
 
         val toolsId = LicenseManager.getOrCreateDeviceId(this)
         tvDeviceId.text = toolsId
-        tvActiveToolsId.text = "Tools ID: $toolsId"
+        tvActiveToolsId.text = toolsId
+    }
+
+    private fun setupWelcomePopup() {
+        val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
+        val hidePopup = prefs.getBoolean("wx_hide_welcome_popup", false)
+        welcomePopupOverlay.visibility = if (hidePopup) View.GONE else View.VISIBLE
+
+        val dismissPopup = {
+            if (cbDontShowWelcome.isChecked) {
+                prefs.edit().putBoolean("wx_hide_welcome_popup", true).apply()
+            }
+            welcomePopupOverlay.visibility = View.GONE
+        }
+
+        btnWelcomeClose.setOnClickListener { dismissPopup() }
+        welcomePopupOverlay.setOnClickListener { dismissPopup() }
+        btnWelcomeJoin.setOnClickListener {
+            dismissPopup()
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CHANNEL_URL)))
+            } catch (_: Exception) {
+                toast("Unable to open channel link")
+            }
+        }
     }
 
     private fun currentUserAgent(): String {
@@ -330,9 +409,11 @@ class MainActivity : AppCompatActivity() {
                     injectDesktopViewportZoom()
                     mainHandler.postDelayed({ injectDesktopViewportZoom() }, 500L)
                 }
-                val host = Uri.parse(url ?: "").host?.lowercase() ?: ""
-                if (host.endsWith("instagram.com") || host.endsWith("facebook.com")) {
-                    injectAutomationEngine()
+                if (isLicenseUnlocked) {
+                    val host = Uri.parse(url ?: "").host?.lowercase() ?: ""
+                    if (host.endsWith("instagram.com") || host.endsWith("facebook.com")) {
+                        injectAutomationEngine()
+                    }
                 }
             }
         }
@@ -366,26 +447,27 @@ class MainActivity : AppCompatActivity() {
             saveBrowserViewPrefs()
             applyUserAgent()
         }
-        btnQuickZoomOut.setOnClickListener { adjustDesktopZoom(160) }
-        btnQuickZoomIn.setOnClickListener { adjustDesktopZoom(-160) }
+        btnQuickZoomOut.setOnClickListener { adjustDesktopZoom(1) }
+        btnQuickZoomIn.setOnClickListener { adjustDesktopZoom(-1) }
+        btnQuickAllClear.setOnClickListener { wipeBrowserSession() }
     }
 
     private fun saveBrowserViewPrefs() {
         getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("wx-desktop-ua", isDesktopUa)
             .putBoolean("wx-firefox-ua", isFirefoxProfile)
-            .putInt("wx-desktop-width", desktopWidthPx)
+            .putInt("wx-desktop-width-v2", desktopWidthPx)
             .apply()
     }
 
-    private fun adjustDesktopZoom(deltaWidthPx: Int) {
+    private fun adjustDesktopZoom(direction: Int) {
         if (!isDesktopUa) {
-            if (deltaWidthPx < 0) {
+            if (direction < 0) {
                 val factor = 1.18f
                 mobileZoomScale = (mobileZoomScale * factor).coerceIn(0.60f, 2.50f)
                 webView.zoomBy(factor)
                 updateZoomLabel()
-                toast("Zoomed In (" + (mobileZoomScale * 100f).toInt() + "%)")
+                toast("Zoom: " + (mobileZoomScale * 100f).toInt() + "%")
                 return
             }
             if (mobileZoomScale > 1.05f) {
@@ -393,20 +475,22 @@ class MainActivity : AppCompatActivity() {
                 mobileZoomScale = maxOf(1.0f, mobileZoomScale * factor)
                 webView.zoomBy(factor)
                 updateZoomLabel()
-                toast("Zoomed Out (" + (mobileZoomScale * 100f).toInt() + "%)")
+                toast("Zoom: " + (mobileZoomScale * 100f).toInt() + "%")
                 return
             }
             isDesktopUa = true
             swDesktopUa.isChecked = true
-            desktopWidthPx = maxOf(desktopWidthPx, 1180).coerceIn(220, 2400)
+            desktopWidthPx = desktopWidthPx.coerceIn(220, 2400)
             updateZoomLabel()
             saveBrowserViewPrefs()
             applyUserAgent()
-            toast("Desktop Zoom-Out ON (" + desktopWidthPx + "px)")
+            toast("Desktop: " + computeDesktopScalePercent() + "%")
             return
         }
         val prevWidth = desktopWidthPx
-        desktopWidthPx = (desktopWidthPx + deltaWidthPx).coerceIn(220, 2400)
+        val stepPx = maxOf(50, (desktopWidthPx * 0.14f).toInt())
+        val delta = if (direction > 0) stepPx else -stepPx
+        desktopWidthPx = (desktopWidthPx + delta).coerceIn(220, 2400)
         val liveRatio = (prevWidth.toFloat() / desktopWidthPx.toFloat()).coerceIn(0.5f, 2.0f)
         if (kotlin.math.abs(liveRatio - 1.0f) > 0.01f) {
             webView.zoomBy(liveRatio)
@@ -415,7 +499,7 @@ class MainActivity : AppCompatActivity() {
         saveBrowserViewPrefs()
         webView.setInitialScale(computeDesktopScalePercent())
         injectDesktopViewportZoom()
-        toast("Zoom: " + computeDesktopScalePercent() + "% (" + desktopWidthPx + "px)")
+        toast("Zoom: " + computeDesktopScalePercent() + "%")
     }
 
     private fun injectDesktopViewportZoom() {
@@ -425,7 +509,7 @@ class MainActivity : AppCompatActivity() {
         val scaleFloat = (screenDp / desktopWidthPx.toFloat()).coerceIn(0.12f, 2.20f)
         val scaleStr = String.format(java.util.Locale.US, "%.3f", scaleFloat)
         val targetW = desktopWidthPx
-        val minW = if (targetW >= 760) targetW else 0
+        val minW = if (targetW >= 540) targetW else 0
         val minWidthCssExpr = if (minW > 0) ("'" + minW + "px'") else "''"
         val js = "(function(){" +
             "try{" +
@@ -468,14 +552,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUaButtonLabel() {
-        val eng = if (isFirefoxProfile) "FF" else "CR"
-        btnQuickUa.text = if (isDesktopUa) "UA: $eng Desktop" else "UA: $eng Mobile"
+        btnQuickUa.text = if (isDesktopUa) "Desktop" else "Phone"
     }
 
     private fun updateZoomLabel() {
         val pct = if (isDesktopUa) computeDesktopScalePercent() else (mobileZoomScale * 100f).toInt()
-        tvDesktopZoomVal.text = "Zoom Width: " + desktopWidthPx + "px (" + pct + "%)"
-        tvQuickZoomBadge.text = if (isDesktopUa) "${pct}% · ${desktopWidthPx}px" else "${pct}%"
+        tvDesktopZoomVal.text = "Zoom (${pct}%)"
+        tvQuickZoomBadge.text = "${pct}%"
     }
 
     private fun navigateToUrl(raw: String) {
@@ -494,10 +577,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun injectAutomationEngine() {
+        if (!isLicenseUnlocked) return
         try {
             val js = loadEngineJs()
             webView.evaluateJavascript(js, null)
             mainHandler.postDelayed({
+                if (!isLicenseUnlocked) return@postDelayed
                 lastVerifyResult?.let { lr ->
                     evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(lr.toEngineSnapshotJson()) + ");")
                 }
@@ -515,44 +600,109 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requireUnlocked(): Boolean {
+        if (isLicenseUnlocked) return true
+        openToolsAfterUnlock = true
+        showLicenseGateUi(lastLicenseErrorMsg, showPopup = true)
+        return false
+    }
+
+    private fun setPopupStatus(msg: String, isError: Boolean) {
+        if (msg.isBlank()) {
+            tvLicenseError.text = ""
+            tvLicenseError.visibility = View.GONE
+        } else {
+            tvLicenseError.text = msg
+            tvLicenseError.setTextColor(Color.parseColor(if (isError) "#F87171" else "#38BDF8"))
+            tvLicenseError.visibility = View.VISIBLE
+        }
+    }
+
+    private fun openLicensePopup(statusMsg: String = lastLicenseErrorMsg, isError: Boolean = statusMsg.isNotBlank()) {
+        menuOverlay.visibility = View.GONE
+        licensePopupOverlay.visibility = View.VISIBLE
+        if (isCheckingSavedLicense) {
+            btnActivateLicense.isEnabled = false
+            btnActivateLicense.text = "Checking..."
+            setPopupStatus("Checking saved license...", isError = false)
+        } else {
+            btnActivateLicense.isEnabled = true
+            btnActivateLicense.text = "Activate & Open"
+            setPopupStatus(statusMsg, isError = isError)
+        }
+    }
+
+    private fun closeLicensePopup() {
+        openToolsAfterUnlock = false
+        licensePopupOverlay.visibility = View.GONE
+    }
+
     private fun initLicenseOnStartup() {
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
-        val savedKey = prefs.getString("igaf-license-key", "") ?: ""
+        val rawSaved = prefs.getString("igaf-license-key", "") ?: ""
+        val savedKey = unwrapPrefString(rawSaved)
+        if (savedKey != rawSaved) {
+            prefs.edit().putString("igaf-license-key", savedKey).apply()
+        }
         if (savedKey.isNotBlank()) {
             etLicenseKey.setText(savedKey)
-            tvLicenseError.text = "Checking phone license..."
+            isCheckingSavedLicense = true
             bgExec.execute {
                 val res = LicenseManager.verifyOrActivate(applicationContext, savedKey, false)
-                mainHandler.post { applyNativeLicenseState(res) }
+                mainHandler.post {
+                    isCheckingSavedLicense = false
+                    applyNativeLicenseState(res)
+                }
             }
         } else {
-            showLicenseGateUi("Enter your Phone License Key (WXM-...) to unlock tools.")
+            showLicenseGateUi("", showPopup = false)
         }
     }
 
     private fun applyNativeLicenseState(res: LicenseVerifyResult) {
-        lastVerifyResult = res
+        lastVerifyResult = if (res.ok) res else null
         isLicenseUnlocked = res.ok
         if (res.ok) {
-            layoutLicenseGate.visibility = View.GONE
+            lastLicenseErrorMsg = ""
+            licensePopupOverlay.visibility = View.GONE
             layoutMainTools.visibility = View.VISIBLE
-            val planTag = if (res.planHours > 0) "${res.planHours}H Trial" else "${res.planDays}D"
+            btnActivateLicense.isEnabled = true
+            btnActivateLicense.text = "Activate & Open"
+            setPopupStatus("", isError = false)
+            tvToolbarMenuText.text = "Tools"
+            val planTag = if (res.planHours > 0) "${res.planHours}H" else "${res.planDays}D"
             val rem = res.remainingLabel.ifBlank { LicenseManager.formatRemaining(res.remainingMs) }
-            tvActiveBadge.text = "Licensed · $planTag · $rem"
+            tvActiveBadge.text = "$planTag · $rem"
             tvLicenseHeader.text = "Active · $planTag · $rem"
-            tvLicenseError.text = ""
+            val curHost = Uri.parse(webView.url ?: "").host?.lowercase() ?: ""
+            if (curHost.endsWith("instagram.com") || curHost.endsWith("facebook.com")) {
+                injectAutomationEngine()
+            }
+            if (openToolsAfterUnlock) {
+                openToolsAfterUnlock = false
+                menuOverlay.visibility = View.VISIBLE
+                evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.pushState();")
+            }
         } else {
-            showLicenseGateUi(res.message)
+            val shouldShowPopup = openToolsAfterUnlock || menuOverlay.visibility == View.VISIBLE || licensePopupOverlay.visibility == View.VISIBLE
+            showLicenseGateUi(res.message, showPopup = shouldShowPopup)
         }
         evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(res.toEngineSnapshotJson()) + ");")
     }
 
-    private fun showLicenseGateUi(errMsg: String) {
+    private fun showLicenseGateUi(errMsg: String, showPopup: Boolean = true) {
         isLicenseUnlocked = false
-        layoutLicenseGate.visibility = View.VISIBLE
-        layoutMainTools.visibility = View.GONE
-        tvLicenseHeader.text = "Phone License Required (WXM-...)"
-        tvLicenseError.text = errMsg
+        lastVerifyResult = null
+        lastLicenseErrorMsg = errMsg
+        menuOverlay.visibility = View.GONE
+        tvToolbarMenuText.text = "🔒 Tools"
+        tvLicenseHeader.text = "Locked"
+        if (showPopup) {
+            openLicensePopup(errMsg, isError = errMsg.isNotBlank())
+        } else {
+            licensePopupOverlay.visibility = View.GONE
+            setPopupStatus(errMsg, isError = errMsg.isNotBlank())
+        }
     }
 
     private fun wipeBrowserSession() {
@@ -561,18 +711,30 @@ class MainActivity : AppCompatActivity() {
         WebStorage.getInstance().deleteAllData()
         webView.clearCache(true)
         webView.clearHistory()
+        webView.clearFormData()
+        webView.evaluateJavascript("try{localStorage.clear();sessionStorage.clear();}catch(e){}", null)
         webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
-        toast("All Instagram cookies & cache cleared")
+        toast("All browser data cleared")
     }
 
     private fun toggleMenu(open: Boolean) {
-        menuOverlay.visibility = if (open) View.VISIBLE else View.GONE
         if (open) {
+            if (!isLicenseUnlocked) {
+                openToolsAfterUnlock = true
+                openLicensePopup(lastLicenseErrorMsg, isError = lastLicenseErrorMsg.isNotBlank())
+                return
+            }
+            licensePopupOverlay.visibility = View.GONE
+            layoutMainTools.visibility = View.VISIBLE
+            menuOverlay.visibility = View.VISIBLE
             evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.pushState();")
+        } else {
+            menuOverlay.visibility = View.GONE
         }
     }
 
     private fun switchMenuTab(tab: String) {
+        if (!requireUnlocked()) return
         currentMenuTab = tab
         paneRun.visibility = if (tab == "run") View.VISIBLE else View.GONE
         pane2fa.visibility = if (tab == "2fa") View.VISIBLE else View.GONE
@@ -594,6 +756,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnOpenMenu).setOnClickListener { toggleMenu(true) }
         findViewById<Button>(R.id.btnCloseMenu).setOnClickListener { toggleMenu(false) }
         menuOverlay.setOnClickListener { toggleMenu(false) }
+        btnCloseLicensePopup.setOnClickListener { closeLicensePopup() }
+        btnCancelLicensePopup.setOnClickListener { closeLicensePopup() }
+        licensePopupOverlay.setOnClickListener { closeLicensePopup() }
+        btnContactBuyLicense.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CONTACT_URL)))
+            } catch (_: Exception) {
+                toast("Unable to open contact link")
+            }
+        }
 
         val copyToolsFn = {
             copyClipboard(LicenseManager.getOrCreateDeviceId(this))
@@ -603,21 +775,22 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnCopyActiveToolsId).setOnClickListener { copyToolsFn() }
 
         btnActivateLicense.setOnClickListener {
-            val entered = etLicenseKey.text.toString().trim().uppercase()
+            val entered = unwrapPrefString(etLicenseKey.text.toString()).trim().uppercase()
             if (entered.isBlank()) {
-                tvLicenseError.text = "Paste your WXM-... phone license key first."
+                setPopupStatus("Enter your WXM-... license key.", isError = true)
                 return@setOnClickListener
             }
+            openToolsAfterUnlock = true
             btnActivateLicense.isEnabled = false
             btnActivateLicense.text = "Verifying..."
-            tvLicenseError.text = ""
+            setPopupStatus("Activating license...", isError = false)
             bgExec.execute {
                 val res = LicenseManager.verifyOrActivate(applicationContext, entered, true)
                 mainHandler.post {
                     btnActivateLicense.isEnabled = true
-                    btnActivateLicense.text = "Activate & Unlock Tools"
+                    btnActivateLicense.text = "Activate & Open"
                     applyNativeLicenseState(res)
-                    if (res.ok) toast("Phone Tools License Activated!")
+                    if (res.ok) toast("License Activated! Tools Unlocked.")
                 }
             }
         }
@@ -627,7 +800,8 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().remove("igaf-license-key").remove("igaf-license-cache").apply()
             etLicenseKey.setText("")
             evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.switchLicense();")
-            showLicenseGateUi("Enter a new Phone License key (WXM-...).")
+            openToolsAfterUnlock = true
+            showLicenseGateUi("Enter your WXM-... license key.", showPopup = true)
         }
 
         tabBtnRun.setOnClickListener { switchMenuTab("run") }
@@ -636,26 +810,27 @@ class MainActivity : AppCompatActivity() {
         tabBtnSaved.setOnClickListener { switchMenuTab("saved") }
 
         btnModeManual.setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('manual');")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('manual');")
         }
         btnModeAuto.setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('auto');")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('auto');")
         }
         btnUploadMailTxt.setOnClickListener {
-            pickMailFileLauncher.launch(arrayOf("text/plain", "*/*"))
+            if (requireUnlocked()) pickMailFileLauncher.launch(arrayOf("text/plain", "*/*"))
         }
 
         etAccountInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (suppressingUiSync) return
+                if (suppressingUiSync || !isLicenseUnlocked) return
                 val txt = s?.toString() ?: ""
                 evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setListText(" + JSONObject.quote(txt) + ");")
             }
         })
 
         findViewById<Button>(R.id.btnStartRun).setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             val txt = etAccountInput.text.toString()
             if (swAutoClearSession.isChecked) {
                 val curUrl = webView.url ?: ""
@@ -667,28 +842,31 @@ class MainActivity : AppCompatActivity() {
             toggleMenu(false)
         }
         findViewById<Button>(R.id.btnStopRun).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.stopRun();")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.stopRun();")
         }
         findViewById<Button>(R.id.btnRunLogout).setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.triggerLogout();")
             toggleMenu(false)
         }
         findViewById<Button>(R.id.btnRunClear).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearAll();")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearAll();")
         }
         btnRunCookiesToggle.setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             val next = !swSaveCookies.isChecked
             swSaveCookies.isChecked = next
             sendSettingsPatch(JSONObject().put("saveCookies", next))
         }
 
         swAutoTotp.setOnCheckedChangeListener { _, checked ->
-            if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("autoTotp", checked))
+            if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("autoTotp", checked))
         }
         swSave2fa.setOnCheckedChangeListener { _, checked ->
-            if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("save2fa", checked))
+            if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("save2fa", checked))
         }
         findViewById<Button>(R.id.btnCopy2faKey).setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             val k = etLast2faKey.text.toString().trim()
             if (k.isNotBlank()) {
                 copyClipboard(k)
@@ -696,14 +874,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnLoAuto.setOnClickListener { sendSettingsPatch(JSONObject().put("logoutMode", "auto_logout")) }
-        btnLoManual.setOnClickListener { sendSettingsPatch(JSONObject().put("logoutMode", "manual_logout")) }
-        btnLoFill.setOnClickListener { sendSettingsPatch(JSONObject().put("logoutMode", "auto_fill")) }
+        btnLoAuto.setOnClickListener { if (requireUnlocked()) sendSettingsPatch(JSONObject().put("logoutMode", "auto_logout")) }
+        btnLoManual.setOnClickListener { if (requireUnlocked()) sendSettingsPatch(JSONObject().put("logoutMode", "manual_logout")) }
+        btnLoFill.setOnClickListener { if (requireUnlocked()) sendSettingsPatch(JSONObject().put("logoutMode", "auto_fill")) }
 
-        swSaveCookies.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("saveCookies", c)) }
-        swSaveAccounts.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("saveAccounts", c)) }
-        swSaveEmail.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("saveEmail", c)) }
-        swRandomPw.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("randomPassword", c)) }
+        swSaveCookies.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("saveCookies", c)) }
+        swSaveAccounts.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("saveAccounts", c)) }
+        swSaveEmail.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("saveEmail", c)) }
+        swRandomPw.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("randomPassword", c)) }
         swDesktopUa.setOnCheckedChangeListener { _, checked ->
             if (isDesktopUa != checked) {
                 isDesktopUa = checked
@@ -716,58 +894,66 @@ class MainActivity : AppCompatActivity() {
                 isFirefoxProfile = checked
                 saveBrowserViewPrefs()
                 applyUserAgent()
-                toast(if (checked) "Firefox UA Profile Enabled" else "Chrome UA Profile Enabled")
+                toast(if (checked) "Firefox UA" else "Chrome UA")
             }
         }
-        btnMenuZoomOut.setOnClickListener { adjustDesktopZoom(160) }
-        btnMenuZoomIn.setOnClickListener { adjustDesktopZoom(-160) }
+        swAutoClearSession.setOnCheckedChangeListener { _, checked ->
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+                .putBoolean("wx-auto-clear-session", checked)
+                .apply()
+        }
+        btnMenuZoomOut.setOnClickListener { adjustDesktopZoom(1) }
+        btnMenuZoomIn.setOnClickListener { adjustDesktopZoom(-1) }
 
         etCustomPw.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("commonPassword", s?.toString() ?: ""))
+                if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("commonPassword", s?.toString() ?: ""))
             }
         })
         etDob.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressingUiSync) sendSettingsPatch(JSONObject().put("dob", s?.toString() ?: ""))
+                if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("dob", s?.toString() ?: ""))
             }
         })
 
         findViewById<Button>(R.id.btnCopyLiveCookies).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.fetchCookiesNow();")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.fetchCookiesNow();")
         }
         findViewById<Button>(R.id.btnWipeBrowserSession).setOnClickListener { wipeBrowserSession() }
 
         btnVaultSavedTab.setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             currentVaultKind = "saved"
             refreshVaultPreviewUi()
         }
         btnVaultFailedTab.setOnClickListener {
+            if (!requireUnlocked()) return@setOnClickListener
             currentVaultKind = "failed"
             refreshVaultPreviewUi()
         }
         findViewById<Button>(R.id.btnVaultCopy).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.copyVault(" + JSONObject.quote(currentVaultKind) + ");")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.copyVault(" + JSONObject.quote(currentVaultKind) + ");")
         }
         findViewById<Button>(R.id.btnExportCsv).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.exportVault(" + JSONObject.quote(currentVaultKind) + ", 'csv');")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.exportVault(" + JSONObject.quote(currentVaultKind) + ", 'csv');")
         }
         findViewById<Button>(R.id.btnExportTxt).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.exportVault(" + JSONObject.quote(currentVaultKind) + ", 'txt');")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.exportVault(" + JSONObject.quote(currentVaultKind) + ", 'txt');")
         }
         findViewById<Button>(R.id.btnVaultRestore).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.restoreVault(" + JSONObject.quote(currentVaultKind) + ");")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.restoreVault(" + JSONObject.quote(currentVaultKind) + ");")
         }
         findViewById<Button>(R.id.btnVaultClear).setOnClickListener {
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearVault(" + JSONObject.quote(currentVaultKind) + ");")
+            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearVault(" + JSONObject.quote(currentVaultKind) + ");")
         }
     }
 
     private fun sendSettingsPatch(patch: JSONObject) {
+        if (!isLicenseUnlocked) return
         evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(patch.toString()) + ");")
     }
 
@@ -788,7 +974,11 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (menuOverlay.visibility == View.VISIBLE) {
+        if (welcomePopupOverlay.visibility == View.VISIBLE) {
+            welcomePopupOverlay.visibility = View.GONE
+        } else if (licensePopupOverlay.visibility == View.VISIBLE) {
+            closeLicensePopup()
+        } else if (menuOverlay.visibility == View.VISIBLE) {
             toggleMenu(false)
         } else if (webView.canGoBack()) {
             webView.goBack()
@@ -803,6 +993,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getInstagramCookies(): String {
+            if (!isLicenseUnlocked) return ""
             val cm = CookieManager.getInstance()
             val a = cm.getCookie("https://www.instagram.com") ?: ""
             val b = cm.getCookie("https://accountscenter.instagram.com") ?: ""
@@ -811,11 +1002,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun copyToClipboard(text: String) {
+            if (!isLicenseUnlocked) return
             copyClipboard(text)
         }
 
         @JavascriptInterface
         fun exportTextFile(filename: String, mimeType: String, content: String) {
+            if (!isLicenseUnlocked) return
             mainHandler.post {
                 val ok = VaultExporter.shareExportFile(this@MainActivity, filename, mimeType, content)
                 if (!ok) toast("Export failed")
@@ -894,15 +1087,22 @@ class MainActivity : AppCompatActivity() {
                             mainHandler.post { applyNativeLicenseState(res) }
                             obj.toString()
                         }
-                        "WX_MAIL_FETCH" -> MailFetcher.fetchInbox(msg.optJSONObject("entry"))
+                        "WX_MAIL_FETCH" -> {
+                            if (!isLicenseUnlocked) JSONObject().put("ok", false).put("error", "License locked").toString()
+                            else MailFetcher.fetchInbox(msg.optJSONObject("entry"))
+                        }
                         "IG_FETCH_ALL_COOKIES" -> {
-                            val ck = getInstagramCookies()
-                            val cnt = if (ck.isBlank()) 0 else ck.split(";").count { it.isNotBlank() }
-                            JSONObject().put("ok", ck.isNotBlank()).put("cookies", ck).put("cookieString", ck).put("count", cnt).toString()
+                            if (!isLicenseUnlocked) {
+                                JSONObject().put("ok", false).put("cookies", "").put("cookieString", "").put("count", 0).toString()
+                            } else {
+                                val ck = getInstagramCookies()
+                                val cnt = if (ck.isBlank()) 0 else ck.split(";").count { it.isNotBlank() }
+                                JSONObject().put("ok", ck.isNotBlank()).put("cookies", ck).put("cookieString", ck).put("count", cnt).toString()
+                            }
                         }
                         "IG_COPY_CLIPBOARD" -> {
-                            copyClipboard(msg.optString("text", ""))
-                            JSONObject().put("ok", true).toString()
+                            if (isLicenseUnlocked) copyClipboard(msg.optString("text", ""))
+                            JSONObject().put("ok", isLicenseUnlocked).toString()
                         }
                         else -> JSONObject().put("ok", true).toString()
                     }

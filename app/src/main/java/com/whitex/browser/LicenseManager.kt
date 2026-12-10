@@ -52,8 +52,12 @@ object LicenseManager {
     @SuppressLint("HardwareIds")
     fun getOrCreateDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
-        val saved = prefs.getString("igaf-device-id", "") ?: ""
+        val rawSaved = (prefs.getString("igaf-device-id", "") ?: "").trim()
+        val saved = if (rawSaved.startsWith("{"__wxTyped":1,")) {
+            try { JSONObject(rawSaved).optString("v", "").trim() } catch (_: Exception) { "" }
+        } else rawSaved
         if (saved.startsWith("TOOLS-WX-AND-") && saved.length >= 21) {
+            if (saved != rawSaved) prefs.edit().putString("igaf-device-id", saved).apply()
             return saved
         }
         val androidId = (Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "").trim()
@@ -204,7 +208,12 @@ object LicenseManager {
         val canRebind = hasMaxActs && currentCount < maxActs && existingList.size < 50 && (docDevice.isBlank() || (allowActivate && activatedIso.isNotBlank()))
 
         if (docDevice.isNotBlank() && !isKnown && !canRebind) {
-            return LicenseVerifyResult(false, "DEVICE_MISMATCH", "Tools ID Mismatch: This key is locked exclusively to another phone's Tools ID.")
+            val errMsg = if (maxActs > 1) {
+                "App / Clone Limit Reached ($currentCount/$maxActs apps already bound to this key)."
+            } else {
+                "Tools ID Mismatch: This key is locked exclusively to another phone's Tools ID."
+            }
+            return LicenseVerifyResult(false, "DEVICE_MISMATCH", errMsg)
         }
 
         fun toFsArray(items: List<String>): JSONObject {

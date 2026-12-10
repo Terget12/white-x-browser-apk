@@ -120,7 +120,7 @@
               for (var i = 0; i < ks.length; i++) {
                 var k = ks[i];
                 var v = obj[k];
-                wire[k] = (typeof v === 'string' && (k === 'wx-ext-settings' || k === 'igaf-list' || k === 'igaf-v3-state'))
+                wire[k] = (typeof v === 'string' && (k === 'wx-ext-settings' || k === 'igaf-list' || k === 'igaf-v3-state' || k === 'igaf-license-key' || k === 'igaf-device-id'))
                   ? v
                   : encodePrefValue(v);
                 changes[k] = { newValue: v };
