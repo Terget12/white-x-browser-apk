@@ -182,6 +182,7 @@ class MainActivity : AppCompatActivity() {
         setupMenuListeners()
         setupWelcomePopup()
         initLicenseOnStartup()
+        loadHomeUrlOnce()
 
         // Re-check Phone license status every 5 minutes against Firestore
         val checker = object : Runnable {
@@ -642,13 +643,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyBackdropLockEffect(locked: Boolean) {
-        mainBrowserRoot.visibility = if (locked) View.GONE else View.VISIBLE
+        mainBrowserRoot.visibility = View.VISIBLE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             mainBrowserRoot.setRenderEffect(
                 if (locked) RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP) else null
             )
+            licensePopupOverlay.setBackgroundColor(Color.parseColor("#88020617"))
+        } else {
+            licensePopupOverlay.setBackgroundColor(Color.parseColor("#D9020617"))
         }
-        licensePopupOverlay.setBackgroundColor(Color.parseColor("#F8FAFC"))
     }
 
     private fun openLicensePopup(statusMsg: String = lastLicenseErrorMsg, isError: Boolean = statusMsg.isNotBlank()) {
@@ -762,7 +765,6 @@ class MainActivity : AppCompatActivity() {
                 showWelcomePopupIfNeeded()
             }
         } else {
-            webView.stopLoading()
             showLicenseGateUi(res.message, showPopup = true)
         }
         evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(res.toEngineSnapshotJson()) + ");")

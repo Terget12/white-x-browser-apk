@@ -5,13 +5,12 @@
     android:layout_height="match_parent"
     android:background="@color/wx_bg">
 
-    <!-- Main Browser Column (hidden until license is active) -->
+    <!-- Main Browser Column (blurred & locked behind license overlay until active) -->
     <LinearLayout
         android:id="@+id/mainBrowserRoot"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:orientation="vertical">
 
         <!-- Sleek Rounded Browser Top Bar -->
         <LinearLayout
@@ -1177,12 +1176,12 @@ Email: ..."
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Centered License Activation Page (only screen visible until activated) -->
+    <!-- Centered License Activation Overlay (blocks & blurs background until activated) -->
     <FrameLayout
         android:id="@+id/licensePopupOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#F8FAFC"
+        android:background="#88020617"
         android:clickable="true"
         android:focusable="true"
         android:visibility="visible">
