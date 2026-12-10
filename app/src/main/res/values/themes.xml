@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WhiteXBrowser" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/wx_bg</item>
+        <item name="android:navigationBarColor">@color/wx_bg</item>
+        <item name="colorPrimary">@color/wx_accent</item>
+        <item name="colorPrimaryVariant">@color/wx_emerald</item>
+        <item name="colorSecondary">@color/wx_emerald</item>
+    </style>
+</resources>

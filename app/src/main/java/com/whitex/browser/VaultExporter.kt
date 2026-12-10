@@ -1,0 +1,32 @@
+package com.whitex.browser
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
+
+object VaultExporter {
+    fun shareExportFile(context: Context, filename: String, mimeType: String, content: String): Boolean {
+        return try {
+            val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "export.txt" }
+            val dir = File(context.cacheDir, "exports")
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, safeName)
+            outFile.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = if (mimeType.contains("csv")) "text/csv" else "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, safeName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Save / Share $safeName").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
