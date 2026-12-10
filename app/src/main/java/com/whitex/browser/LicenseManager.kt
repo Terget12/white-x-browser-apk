@@ -25,7 +25,8 @@ data class LicenseVerifyResult(
     val planDays: Int = 0,
     val planHours: Int = 0,
     val expiresAtMs: Long = 0L,
-    val remainingMs: Long = 0L
+    val remainingMs: Long = 0L,
+    val remainingLabel: String = ""
 ) {
     fun toEngineSnapshotJson(): String {
         val obj = JSONObject()
@@ -35,6 +36,7 @@ data class LicenseVerifyResult(
         obj.put("planDays", planDays)
         obj.put("planHours", planHours)
         obj.put("expiresAtMs", expiresAtMs)
+        obj.put("remainingLabel", remainingLabel.ifBlank { LicenseManager.formatRemaining(remainingMs) })
         obj.put("verifiedAt", System.currentTimeMillis())
         obj.put("error", message)
         return obj.toString()
@@ -51,16 +53,20 @@ object LicenseManager {
     fun getOrCreateDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         val saved = prefs.getString("igaf-device-id", "") ?: ""
-        if (saved.startsWith("DEV-FP-WXAPP-AND-") && saved.length >= 25) {
+        if (saved.startsWith("TOOLS-WX-AND-") && saved.length >= 21) {
             return saved
         }
-        val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
-        val raw = "wxapp-and-v1|$androidId|${Build.BRAND}|${Build.MODEL}|${Build.HARDWARE}"
-        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
-        val hex16 = digest.take(8).joinToString("") { "%02X".format(it) }
-        val devId = "DEV-FP-WXAPP-AND-$hex16"
-        prefs.edit().putString("igaf-device-id", devId).apply()
-        return devId
+        val androidId = (Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "").trim()
+        val hex12 = if (androidId.isNotBlank() && androidId != "unknown" && androidId != "9774d56d682e549c") {
+            val raw = "wx-tools-id-v1|$androidId|${context.packageName}"
+            val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            digest.take(6).joinToString("") { "%02X".format(it) }
+        } else {
+            java.util.UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+        }
+        val toolsId = "TOOLS-WX-AND-$hex12"
+        prefs.edit().putString("igaf-device-id", toolsId).apply()
+        return toolsId
     }
 
     fun formatRemaining(ms: Long): String {
@@ -198,7 +204,7 @@ object LicenseManager {
         val canRebind = hasMaxActs && currentCount < maxActs && existingList.size < 50 && (docDevice.isBlank() || (allowActivate && activatedIso.isNotBlank()))
 
         if (docDevice.isNotBlank() && !isKnown && !canRebind) {
-            return LicenseVerifyResult(false, "DEVICE_MISMATCH", "Device limit reached ($currentCount/$maxActs devices bound to this key).")
+            return LicenseVerifyResult(false, "DEVICE_MISMATCH", "Tools ID Mismatch: This key is locked exclusively to another phone's Tools ID.")
         }
 
         fun toFsArray(items: List<String>): JSONObject {
@@ -288,7 +294,8 @@ object LicenseManager {
             planDays = planDays,
             planHours = planHours,
             expiresAtMs = expiresAtMs,
-            remainingMs = remainingMs
+            remainingMs = remainingMs,
+            remainingLabel = formatRemaining(remainingMs)
         )
         val prefs = context.getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         prefs.edit()

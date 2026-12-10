@@ -1,4 +1,4 @@
-// WHITE X Browser — Android WebView Bridge + Full Phone Automation Engine
+// WHITE X Browser — Android WebView Bridge + Phone Automation Engine
 (function () {
   if (window.__wxAndroidEngineLoaded) {
     try {
@@ -13,6 +13,22 @@
   var nativeHost = window.WXAndroid || null;
   var pendingCallbacks = {};
   var nextReqSeq = 1;
+  var storageListeners = [];
+
+  function encodePrefValue(v) {
+    try { return JSON.stringify({ __wxTyped: 1, v: v }); } catch (e) { return String(v || ''); }
+  }
+
+  function decodePrefValue(raw) {
+    if (typeof raw !== 'string') return raw;
+    try {
+      if (raw.indexOf('{"__wxTyped":1,') === 0) {
+        var wrapped = JSON.parse(raw);
+        if (wrapped && wrapped.__wxTyped === 1) return wrapped.v;
+      }
+    } catch (e) {}
+    return raw;
+  }
 
   window.__wxAndroidResolveNative = function (reqId, jsonPayload) {
     var cb = pendingCallbacks[reqId];
@@ -30,12 +46,17 @@
   function seedDefaultAndroidSettings() {
     if (!nativeHost || typeof nativeHost.storageGet !== 'function' || typeof nativeHost.storageSet !== 'function') return;
     try {
-      var curJson = nativeHost.storageGet(JSON.stringify(['wx-ext-settings']));
+      var curJson = nativeHost.storageGet(JSON.stringify(['wx-ext-settings', 'wx_ext_settings_v1']));
       var curObj = curJson ? JSON.parse(curJson) : {};
+      var patch = {};
       if (!curObj || !curObj['wx-ext-settings']) {
-        nativeHost.storageSet(JSON.stringify({
-          'wx-ext-settings': "{\"workflowMode\":\"manual\",\"logoutMode\":\"auto_logout\",\"autoTotp\":true,\"saveAccounts\":true,\"saveEmail\":true,\"save2fa\":true,\"saveCookies\":true,\"randomPassword\":true,\"commonPassword\":\"\",\"dob\":\"01/01/1990\"}"
-        }));
+        patch['wx-ext-settings'] = "{\"workflowMode\":\"manual\",\"logoutMode\":\"auto_logout\",\"autoTotp\":true,\"saveAccounts\":true,\"saveEmail\":true,\"save2fa\":true,\"saveCookies\":true,\"randomPassword\":true,\"commonPassword\":\"\",\"dob\":\"01/01/1990\"}";
+      }
+      if (!curObj || !curObj['wx_ext_settings_v1']) {
+        patch['wx_ext_settings_v1'] = "{\"__wxTyped\":1,\"v\":{\"workflowMode\":\"manual\",\"logoutMode\":\"auto_logout\",\"autoTotp\":true,\"saveAccounts\":true,\"saveEmail\":true,\"save2fa\":true,\"saveCookies\":true,\"randomPassword\":true,\"commonPassword\":\"\",\"dob\":\"01/01/1990\"}}";
+      }
+      if (Object.keys(patch).length > 0) {
+        nativeHost.storageSet(JSON.stringify(patch));
       }
     } catch (e) {}
   }
@@ -43,7 +64,6 @@
   seedDefaultAndroidSettings();
 
   if (nativeHost && (typeof window.chrome !== 'object' || !window.chrome || !window.chrome.runtime)) {
-    var storageListeners = [];
     window.chrome = {
       runtime: {
         lastError: null,
@@ -70,21 +90,50 @@
         local: {
           get: function (keys, callback) {
             var cb = typeof callback === 'function' ? callback : function () {};
+            var isDefaultsMap = !Array.isArray(keys) && keys && typeof keys === 'object';
             var keyList = Array.isArray(keys) ? keys : (typeof keys === 'string' ? [keys] : Object.keys(keys || {}));
             var out = {};
+            if (isDefaultsMap) {
+              for (var di = 0; di < keyList.length; di++) {
+                out[keyList[di]] = keys[keyList[di]];
+              }
+            }
             try {
               if (typeof nativeHost.storageGet === 'function') {
                 var raw = nativeHost.storageGet(JSON.stringify(keyList));
                 var parsed = raw ? JSON.parse(raw) : {};
-                if (parsed && typeof parsed === 'object') out = parsed;
+                if (parsed && typeof parsed === 'object') {
+                  var pks = Object.keys(parsed);
+                  for (var pi = 0; pi < pks.length; pi++) {
+                    out[pks[pi]] = decodePrefValue(parsed[pks[pi]]);
+                  }
+                }
               }
             } catch (e) {}
             setTimeout(function () { cb(out); }, 0);
           },
           set: function (obj, callback) {
             try {
-              if (typeof nativeHost.storageSet === 'function') {
-                nativeHost.storageSet(JSON.stringify(obj || {}));
+              var wire = {};
+              var changes = {};
+              var ks = Object.keys(obj || {});
+              for (var i = 0; i < ks.length; i++) {
+                var k = ks[i];
+                var v = obj[k];
+                wire[k] = (typeof v === 'string' && (k === 'wx-ext-settings' || k === 'igaf-list' || k === 'igaf-v3-state'))
+                  ? v
+                  : encodePrefValue(v);
+                changes[k] = { newValue: v };
+              }
+              if (typeof nativeHost.storageSet === 'function' && ks.length > 0) {
+                nativeHost.storageSet(JSON.stringify(wire));
+              }
+              if (storageListeners.length > 0 && ks.length > 0) {
+                setTimeout(function () {
+                  for (var li = 0; li < storageListeners.length; li++) {
+                    try { storageListeners[li](changes, 'local'); } catch (eL) {}
+                  }
+                }, 0);
               }
             } catch (e) {}
             if (typeof callback === 'function') setTimeout(callback, 0);
@@ -855,6 +904,7 @@ function wxDownloadTxtFile(filename, lines) {
 
   function applyPanelSize() {
     try {
+      if (isWxAndroidAppHost()) return;
       if (!panel) return;
       var maxW = Math.min(520, Math.max(240, (window.innerWidth || 380) - 12));
       var w = Math.max(220, Math.min(maxW, Number(panelSize.width) || 320));
@@ -1515,7 +1565,8 @@ function wxDownloadTxtFile(filename, lines) {
 
   function isContentIdPlatformCompatible(id) {
     var s = String(id || '').trim().toUpperCase();
-    if (!/^DEV-[A-Z0-9_-]{8,56}$/.test(s)) return false;
+    if (!/^(DEV|TOOLS)-[A-Z0-9_-]{8,56}$/.test(s)) return false;
+    if (s.indexOf('TOOLS-') === 0) return EXT_DEVICE_PLATFORM === 'mobile';
     if (EXT_DEVICE_PLATFORM === 'pc' && /^DEV-FP-[A-Z0-9]+-(AND|IOS)-/.test(s)) return false;
     if (EXT_DEVICE_PLATFORM === 'mobile' && /^DEV-FP-[A-Z0-9]+-(WIN|MAC|LIN)-/.test(s)) return false;
     return true;
@@ -1814,10 +1865,13 @@ function wxDownloadTxtFile(filename, lines) {
     var currentCount = Math.max(usedActs, existingList.length);
     var canRebindSlot = hasMaxActs && currentCount < maxActs && existingList.length < 50 && (!docDevice || (allowActivate && !!activatedIso));
     if (docDevice && !isKnownBrowser && !canRebindSlot) {
+      var isToolsLock = docDevice.indexOf('TOOLS-') === 0 || String(deviceId || '').indexOf('TOOLS-') === 0;
       return {
         ok: false,
         code: 'DEVICE_MISMATCH',
-        message: 'Browser limit reached (' + currentCount + '/' + maxActs + ' browsers already bound to this key).'
+        message: (isToolsLock && maxActs <= 1)
+          ? "Tools ID Mismatch: This license key is locked exclusively to another phone's Tools ID."
+          : 'Browser limit reached (' + currentCount + '/' + maxActs + ' browsers already bound to this key).'
       };
     }
 
@@ -5826,18 +5880,18 @@ function wxDownloadTxtFile(filename, lines) {
     }
     (document.documentElement || document.body).appendChild(panel);
 
-    fab = document.createElement('button');
-    fab.id = 'igaf-fab';
-    fab.type = 'button';
-    fab.title = 'Open WHITE X AUTOMATION';
-    fab.setAttribute('aria-label', 'Open WHITE X AUTOMATION');
-    fab.innerHTML = '<img src="' + LOGO_URI + '" alt="WHITE X AUTOMATION" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />';
-    if (isWxAndroidAppHost()) {
-      fab.style.cssText = 'display:none !important;visibility:hidden !important;pointer-events:none !important;width:0;height:0;position:fixed;left:-9999px;';
-    } else {
+    if (!isWxAndroidAppHost()) {
+      fab = document.createElement('button');
+      fab.id = 'igaf-fab';
+      fab.type = 'button';
+      fab.title = 'Open WHITE X AUTOMATION';
+      fab.setAttribute('aria-label', 'Open WHITE X AUTOMATION');
+      fab.innerHTML = '<img src="' + LOGO_URI + '" alt="WHITE X AUTOMATION" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />';
       fab.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;width:48px;height:48px;border-radius:50%;padding:0;border:2px solid #38bdf8;background:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.45);cursor:pointer;display:none;overflow:hidden;user-select:none;';
+      (document.documentElement || document.body).appendChild(fab);
+    } else {
+      fab = null;
     }
-    (document.documentElement || document.body).appendChild(fab);
 
     textarea = panel.querySelector('#igaf-list');
     dobInput = panel.querySelector('#igaf-dob');
@@ -6082,49 +6136,51 @@ function wxDownloadTxtFile(filename, lines) {
     };
 
     var fabDragged = false;
-    function startFabDrag(startX, startY) {
-      fabDragged = false;
-      var sx = startX - fab.offsetLeft, sy = startY - fab.offsetTop;
-      function moveTo(cx, cy) {
-        if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) {
-          fabDragged = true;
-          fab.style.left = Math.max(4, Math.min(window.innerWidth - 52, cx - sx)) + 'px';
-          fab.style.top = Math.max(4, Math.min(window.innerHeight - 52, cy - sy)) + 'px';
-          fab.style.right = 'auto';
-        }
-      }
-      function mv(ev) { moveTo(ev.clientX, ev.clientY); }
-      function tmv(ev) {
-        if (ev.touches && ev.touches[0]) {
-          ev.preventDefault();
-          moveTo(ev.touches[0].clientX, ev.touches[0].clientY);
-        }
-      }
-      function up() {
-        document.removeEventListener('mousemove', mv);
-        document.removeEventListener('mouseup', up);
-        document.removeEventListener('touchmove', tmv);
-        document.removeEventListener('touchend', up);
-      }
-      document.addEventListener('mousemove', mv);
-      document.addEventListener('mouseup', up);
-      document.addEventListener('touchmove', tmv, { passive: false });
-      document.addEventListener('touchend', up);
-    }
-    fab.onmousedown = function (e) {
-      if (e.button !== 0) return;
-      startFabDrag(e.clientX, e.clientY);
-    };
-    fab.addEventListener('touchstart', function (e) {
-      if (e.touches && e.touches[0]) startFabDrag(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: true });
-    fab.onclick = function () {
-      if (fabDragged) {
+    if (fab) {
+      function startFabDrag(startX, startY) {
         fabDragged = false;
-        return;
+        var sx = startX - fab.offsetLeft, sy = startY - fab.offsetTop;
+        function moveTo(cx, cy) {
+          if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) {
+            fabDragged = true;
+            fab.style.left = Math.max(4, Math.min(window.innerWidth - 52, cx - sx)) + 'px';
+            fab.style.top = Math.max(4, Math.min(window.innerHeight - 52, cy - sy)) + 'px';
+            fab.style.right = 'auto';
+          }
+        }
+        function mv(ev) { moveTo(ev.clientX, ev.clientY); }
+        function tmv(ev) {
+          if (ev.touches && ev.touches[0]) {
+            ev.preventDefault();
+            moveTo(ev.touches[0].clientX, ev.touches[0].clientY);
+          }
+        }
+        function up() {
+          document.removeEventListener('mousemove', mv);
+          document.removeEventListener('mouseup', up);
+          document.removeEventListener('touchmove', tmv);
+          document.removeEventListener('touchend', up);
+        }
+        document.addEventListener('mousemove', mv);
+        document.addEventListener('mouseup', up);
+        document.addEventListener('touchmove', tmv, { passive: false });
+        document.addEventListener('touchend', up);
       }
-      setMinimized(false);
-    };
+      fab.onmousedown = function (e) {
+        if (e.button !== 0) return;
+        startFabDrag(e.clientX, e.clientY);
+      };
+      fab.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches[0]) startFabDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      fab.onclick = function () {
+        if (fabDragged) {
+          fabDragged = false;
+          return;
+        }
+        setMinimized(false);
+      };
+    }
 
     panel.querySelector('#igaf-run').onclick = function () { startFullRun(true); };
     panel.querySelector('#igaf-stop').onclick = function () { stopAutomation('User clicked Stop'); };

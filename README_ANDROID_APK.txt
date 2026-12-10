@@ -11,8 +11,8 @@ WHAT THIS APP IS:
   cross-domain SharedPreferences state across instagram.com & accountscenter, and
   1-tap CSV (Excel) / TXT vault export via Android Share Sheet.
 - Phone License Lock: Accepts ONLY Phone keys (WXM-...) & mobile keys, strictly
-  blocks PC keys (WXP-...). Locked permanently to Android Device ID:
-  DEV-FP-WXAPP-AND-...
+  blocks PC keys (WXP-...). Locked exclusively to each phone's unique Tools ID:
+  TOOLS-WX-AND-...
 
 HOW TO GET YOUR INSTALLABLE .APK IN 2 MINUTES (NO PC REQUIRED):
 Method A — Cloud APK Build via Free GitHub Actions (Recommended, Works on Phone):

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="wx_bg">#0B1120</color>
-    <color name="wx_surface">#0F172A</color>
+    <color name="wx_bg">#090E1A</color>
+    <color name="wx_surface">#111827</color>
     <color name="wx_card">#1E293B</color>
-    <color name="wx_border">#334155</color>
+    <color name="wx_border">#2B394F</color>
     <color name="wx_accent">#0EA5E9</color>
     <color name="wx_emerald">#059669</color>
     <color name="wx_danger">#DC2626</color>

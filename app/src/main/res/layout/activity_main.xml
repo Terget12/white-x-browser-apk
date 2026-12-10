@@ -11,79 +11,97 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Browser Top Bar -->
+        <!-- Sleek Rounded Browser Top Bar -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="54dp"
             android:background="@color/wx_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="10dp">
 
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Back"
-                android:padding="7dp"
+                android:padding="8dp"
                 android:src="@android:drawable/ic_media_previous"
                 app:tint="@color/wx_text" />
 
             <ImageButton
                 android:id="@+id/btnForward"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="5dp"
                 android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Forward"
-                android:padding="7dp"
+                android:padding="8dp"
                 android:src="@android:drawable/ic_media_next"
                 app:tint="@color/wx_text" />
 
             <ImageButton
                 android:id="@+id/btnReload"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="5dp"
                 android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Reload"
-                android:padding="7dp"
+                android:padding="8dp"
                 android:src="@android:drawable/ic_popup_sync"
                 app:tint="@color/wx_text" />
 
             <EditText
                 android:id="@+id/etUrl"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginHorizontal="6dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="7dp"
                 android:layout_weight="1"
-                android:background="@drawable/wx_card_bg"
+                android:background="@drawable/wx_url_pill_bg"
                 android:hint="instagram.com/..."
                 android:imeOptions="actionGo"
                 android:inputType="textUri"
                 android:maxLines="1"
-                android:paddingHorizontal="10dp"
+                android:paddingHorizontal="14dp"
                 android:singleLine="true"
                 android:textColor="@color/wx_text"
                 android:textColorHint="@color/wx_muted"
                 android:textSize="12sp" />
 
-            <Button
+            <!-- Rounded Tools Pill Button with Circular WHITE X Logo -->
+            <LinearLayout
                 android:id="@+id/btnOpenMenu"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:backgroundTint="@color/wx_accent"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="☰ Tools"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:layout_height="38dp"
+                android:background="@drawable/wx_tools_pill_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="5dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:id="@+id/imgToolbarLogo"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:contentDescription="WHITE X Tools"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/wx_logo" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="Tools"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Quick Shortcuts Strip -->
+        <!-- Clean Quick Controls Strip (No 2FA Link, No Logout, No Wipe Cookies) -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -92,99 +110,103 @@
 
             <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="42dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp">
+                android:paddingHorizontal="10dp">
 
                 <Button
                     android:id="@+id/btnNavSignup"
                     android:layout_width="wrap_content"
-                    android:layout_height="28dp"
+                    android:layout_height="30dp"
                     android:backgroundTint="@color/wx_card"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
+                    android:paddingHorizontal="12dp"
                     android:text="Signup"
                     android:textAllCaps="false"
                     android:textColor="@color/wx_text"
-                    android:textSize="11sp" />
+                    android:textSize="11sp"
+                    app:cornerRadius="15dp" />
 
                 <Button
                     android:id="@+id/btnNavHome"
                     android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="5dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
                     android:backgroundTint="@color/wx_card"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
+                    android:paddingHorizontal="12dp"
                     android:text="Home"
                     android:textAllCaps="false"
                     android:textColor="@color/wx_text"
-                    android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/btnNav2fa"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="5dp"
-                    android:backgroundTint="@color/wx_card"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="2FA Link"
-                    android:textAllCaps="false"
-                    android:textColor="@color/wx_text"
-                    android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/btnNavLogout"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="5dp"
-                    android:backgroundTint="#7F1D1D"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="Logout"
-                    android:textAllCaps="false"
-                    android:textColor="#FECACA"
-                    android:textSize="11sp" />
-
-                <Button
-                    android:id="@+id/btnQuickWipe"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="5dp"
-                    android:backgroundTint="@color/wx_amber"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="Wipe Cookies"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="11sp"
+                    app:cornerRadius="15dp" />
 
                 <Button
                     android:id="@+id/btnQuickUa"
                     android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="5dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
                     android:backgroundTint="@color/wx_card"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="UA: Mobile"
+                    android:paddingHorizontal="12dp"
+                    android:text="UA: FF Mobile"
                     android:textAllCaps="false"
                     android:textColor="#38BDF8"
-                    android:textSize="11sp" />
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="15dp" />
+
+                <Button
+                    android:id="@+id/btnQuickZoomOut"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
+                    android:backgroundTint="@color/wx_card"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="11dp"
+                    android:text="Zoom −"
+                    android:textAllCaps="false"
+                    android:textColor="#E2E8F0"
+                    android:textSize="11sp"
+                    app:cornerRadius="15dp" />
+
+                <TextView
+                    android:id="@+id/tvQuickZoomBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/wx_url_pill_bg"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="100%"
+                    android:textColor="#38BDF8"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnQuickZoomIn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="4dp"
+                    android:backgroundTint="@color/wx_card"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="11dp"
+                    android:text="Zoom +"
+                    android:textAllCaps="false"
+                    android:textColor="#E2E8F0"
+                    android:textSize="11sp"
+                    app:cornerRadius="15dp" />
             </LinearLayout>
         </HorizontalScrollView>
 
@@ -204,22 +226,7 @@
             android:layout_weight="1" />
     </LinearLayout>
 
-    <!-- Corner Quick Toggle Icon Button -->
-    <ImageButton
-        android:id="@+id/fabMenu"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/wx_btn_bg"
-        android:contentDescription="Open WHITE X Menu"
-        android:elevation="8dp"
-        android:padding="4dp"
-        android:scaleType="centerCrop"
-        android:src="@drawable/wx_logo" />
-
-    <!-- Tools Menu Backdrop + Container (Drawer or Sheet styled in code) -->
+    <!-- Tools Menu Backdrop + Rounded Drawer / Sheet Container -->
     <FrameLayout
         android:id="@+id/menuOverlay"
         android:layout_width="match_parent"
@@ -231,16 +238,16 @@
 
         <LinearLayout
             android:id="@+id/menuContainer"
-            android:layout_width="340dp"
+            android:layout_width="348dp"
             android:layout_height="match_parent"
             android:layout_gravity="end"
-            android:background="@color/wx_bg"
+            android:background="@drawable/wx_menu_bg"
             android:clickable="true"
             android:focusable="true"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="14dp">
 
-            <!-- Menu Header -->
+            <!-- Menu Header with Circular Logo -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -249,8 +256,9 @@
                 android:paddingBottom="10dp">
 
                 <ImageView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:id="@+id/imgMenuLogo"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="Logo"
                     android:scaleType="centerCrop"
                     android:src="@drawable/wx_logo" />
@@ -258,7 +266,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="9dp"
+                    android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
@@ -268,14 +276,14 @@
                         android:layout_height="wrap_content"
                         android:text="WHITE X Browser"
                         android:textColor="@color/wx_text"
-                        android:textSize="14sp"
+                        android:textSize="14.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvLicenseHeader"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Phone License Required (WXM-...)"
+                        android:text="Phone Tools License Required"
                         android:textColor="@color/wx_muted"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -291,7 +299,8 @@
                     android:padding="0dp"
                     android:text="✕"
                     android:textColor="@color/wx_text"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    app:cornerRadius="18dp" />
             </LinearLayout>
 
             <View
@@ -299,7 +308,7 @@
                 android:layout_height="1dp"
                 android:background="@color/wx_border" />
 
-            <!-- PHONE LICENSE GATE -->
+            <!-- PHONE TOOLS LICENSE GATE -->
             <ScrollView
                 android:id="@+id/layoutLicenseGate"
                 android:layout_width="match_parent"
@@ -315,64 +324,82 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Phone License Activation (WXM-... Only)"
+                        android:text="Phone Tools License (WXM-... Only)"
                         android:textColor="@color/wx_text"
-                        android:textSize="14sp"
+                        android:textSize="14.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Locked permanently to this Android phone. PC keys (WXP-...) are automatically blocked."
+                        android:text="Every phone has a unique Tools ID. Activate using a WXM-... key bound to your Tools ID. PC keys (WXP-...) are automatically blocked."
                         android:textColor="@color/wx_muted"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:background="@drawable/wx_card_bg"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="8dp">
+                        android:orientation="vertical"
+                        android:padding="10dp">
 
                         <TextView
-                            android:id="@+id/tvDeviceId"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="monospace"
-                            android:text="DEV-FP-WXAPP-AND-..."
-                            android:textColor="#38BDF8"
-                            android:textSize="11sp" />
-
-                        <Button
-                            android:id="@+id/btnCopyDeviceId"
                             android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:backgroundTint="@color/wx_card"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="10dp"
-                            android:text="Copy ID"
-                            android:textAllCaps="false"
-                            android:textColor="#FFFFFF"
-                            android:textSize="11sp" />
+                            android:layout_height="wrap_content"
+                            android:text="YOUR UNIQUE PHONE TOOLS ID"
+                            android:textColor="@color/wx_muted"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvDeviceId"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="monospace"
+                                android:text="TOOLS-WX-AND-..."
+                                android:textColor="#38BDF8"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <Button
+                                android:id="@+id/btnCopyDeviceId"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:backgroundTint="@color/wx_accent"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:paddingHorizontal="12dp"
+                                android:text="Copy Tools ID"
+                                android:textAllCaps="false"
+                                android:textColor="#FFFFFF"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                app:cornerRadius="16dp" />
+                        </LinearLayout>
                     </LinearLayout>
 
                     <EditText
                         android:id="@+id/etLicenseKey"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:layout_marginTop="10dp"
                         android:background="@drawable/wx_card_bg"
                         android:fontFamily="monospace"
                         android:hint="WXM-7D-XXXX-XXXX-XXXX"
                         android:inputType="textCapCharacters"
                         android:maxLines="1"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="14dp"
                         android:textColor="@color/wx_text"
                         android:textColorHint="@color/wx_muted"
                         android:textSize="13sp" />
@@ -380,14 +407,15 @@
                     <Button
                         android:id="@+id/btnActivateLicense"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:layout_marginTop="10dp"
                         android:backgroundTint="@color/wx_accent"
-                        android:text="Activate &amp; Unlock Browser Tools"
+                        android:text="Activate &amp; Unlock Tools"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
                         android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        app:cornerRadius="18dp" />
 
                     <TextView
                         android:id="@+id/tvLicenseError"
@@ -409,15 +437,15 @@
                 android:paddingTop="8dp"
                 android:visibility="gone">
 
-                <!-- License Status + Switch Key -->
+                <!-- Rounded License Status + Switch Key -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="#052E16"
+                    android:background="@drawable/wx_badge_green_bg"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="5dp">
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp">
 
                     <TextView
                         android:id="@+id/tvActiveBadge"
@@ -432,19 +460,59 @@
                     <Button
                         android:id="@+id/btnSwitchLicense"
                         android:layout_width="wrap_content"
-                        android:layout_height="26dp"
+                        android:layout_height="28dp"
                         android:backgroundTint="#14532D"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="8dp"
+                        android:paddingHorizontal="10dp"
                         android:text="Change Key"
                         android:textAllCaps="false"
                         android:textColor="#38BDF8"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp"
+                        app:cornerRadius="14dp" />
                 </LinearLayout>
 
-                <!-- 4 Menu Tabs -->
+                <!-- Rounded Active Tools ID Bar -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:background="@drawable/wx_card_bg"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="5dp">
+
+                    <TextView
+                        android:id="@+id/tvActiveToolsId"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="middle"
+                        android:fontFamily="monospace"
+                        android:singleLine="true"
+                        android:text="Tools ID: TOOLS-WX-AND-..."
+                        android:textColor="#38BDF8"
+                        android:textSize="10.5sp" />
+
+                    <Button
+                        android:id="@+id/btnCopyActiveToolsId"
+                        android:layout_width="wrap_content"
+                        android:layout_height="26dp"
+                        android:backgroundTint="@color/wx_card"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="Copy ID"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10sp"
+                        app:cornerRadius="13dp" />
+                </LinearLayout>
+
+                <!-- 4 Rounded Menu Tabs -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
@@ -463,13 +531,14 @@
                         android:text="▶ Run"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        app:cornerRadius="14dp" />
 
                     <Button
                         android:id="@+id/tabBtn2fa"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:backgroundTint="@color/wx_card"
                         android:insetTop="0dp"
@@ -478,13 +547,14 @@
                         android:text="🔐 2FA"
                         android:textAllCaps="false"
                         android:textColor="@color/wx_text"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        app:cornerRadius="14dp" />
 
                     <Button
                         android:id="@+id/tabBtnBrowser"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:backgroundTint="@color/wx_card"
                         android:insetTop="0dp"
@@ -493,13 +563,14 @@
                         android:text="🍪 Browser"
                         android:textAllCaps="false"
                         android:textColor="@color/wx_text"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        app:cornerRadius="14dp" />
 
                     <Button
                         android:id="@+id/tabBtnSaved"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:backgroundTint="@color/wx_card"
                         android:insetTop="0dp"
@@ -508,7 +579,8 @@
                         android:text="💾 Saved"
                         android:textAllCaps="false"
                         android:textColor="@color/wx_text"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        app:cornerRadius="14dp" />
                 </LinearLayout>
 
                 <!-- Live Engine Status -->
@@ -518,7 +590,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:background="@drawable/wx_card_bg"
-                    android:padding="7dp"
+                    android:padding="8dp"
                     android:text="Idle — Enter account details and tap Start"
                     android:textColor="#38BDF8"
                     android:textSize="11sp" />
@@ -558,7 +630,8 @@
                                     android:text="Manual Mode"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnModeAuto"
@@ -572,7 +645,8 @@
                                     android:text="Auto Mail OTP"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnUploadMailTxt"
@@ -583,11 +657,12 @@
                                     android:insetTop="0dp"
                                     android:insetBottom="0dp"
                                     android:minWidth="0dp"
-                                    android:paddingHorizontal="10dp"
+                                    android:paddingHorizontal="12dp"
                                     android:text=".txt"
                                     android:textAllCaps="false"
                                     android:textColor="#38BDF8"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
                             </LinearLayout>
 
                             <TextView
@@ -612,14 +687,14 @@ Login: ...
 Password: ...
 Email: ..."
                                 android:inputType="textMultiLine|textNoSuggestions"
-                                android:padding="8dp"
+                                android:padding="10dp"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
                                 android:textSize="11.5sp" />
 
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="42dp"
+                                android:layout_height="44dp"
                                 android:layout_marginTop="7dp"
                                 android:orientation="horizontal">
 
@@ -635,7 +710,8 @@ Email: ..."
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
                                     android:textSize="12sp"
-                                    android:textStyle="bold" />
+                                    android:textStyle="bold"
+                                    app:cornerRadius="16dp" />
 
                                 <Button
                                     android:id="@+id/btnStopRun"
@@ -650,7 +726,8 @@ Email: ..."
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
                                     android:textSize="12sp"
-                                    android:textStyle="bold" />
+                                    android:textStyle="bold"
+                                    app:cornerRadius="16dp" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -671,7 +748,8 @@ Email: ..."
                                     android:text="Cookies: ON"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="15dp" />
 
                                 <Button
                                     android:id="@+id/btnRunLogout"
@@ -686,7 +764,8 @@ Email: ..."
                                     android:text="Logout"
                                     android:textAllCaps="false"
                                     android:textColor="#FECACA"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="15dp" />
 
                                 <Button
                                     android:id="@+id/btnRunClear"
@@ -701,7 +780,8 @@ Email: ..."
                                     android:text="Clear"
                                     android:textAllCaps="false"
                                     android:textColor="#F87171"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="15dp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -743,7 +823,7 @@ Email: ..."
 
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="40dp"
+                                android:layout_height="42dp"
                                 android:layout_marginTop="4dp"
                                 android:orientation="horizontal">
 
@@ -755,10 +835,10 @@ Email: ..."
                                     android:background="@drawable/wx_card_bg"
                                     android:cursorVisible="false"
                                     android:focusable="false"
-                                    android:inputType="none"
                                     android:fontFamily="monospace"
                                     android:hint="Waiting for 2FA key..."
-                                    android:paddingHorizontal="8dp"
+                                    android:inputType="none"
+                                    android:paddingHorizontal="10dp"
                                     android:textColor="#38BDF8"
                                     android:textColorHint="@color/wx_muted"
                                     android:textSize="12sp" />
@@ -774,7 +854,8 @@ Email: ..."
                                     android:text="Copy"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="15dp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -811,7 +892,8 @@ Email: ..."
                                     android:text="Auto Logout"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="10.5sp" />
+                                    android:textSize="10.5sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnLoManual"
@@ -826,7 +908,8 @@ Email: ..."
                                     android:text="Stay In"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="10.5sp" />
+                                    android:textSize="10.5sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnLoFill"
@@ -841,7 +924,8 @@ Email: ..."
                                     android:text="Fill Only"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="10.5sp" />
+                                    android:textSize="10.5sp"
+                                    app:cornerRadius="14dp" />
                             </LinearLayout>
 
                             <androidx.appcompat.widget.SwitchCompat
@@ -886,14 +970,74 @@ Email: ..."
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="false"
-                                android:text="Desktop Browser Mode (User-Agent)"
+                                android:text="Desktop Site Mode (Auto Zoom-Out Fit)"
                                 android:textColor="@color/wx_text"
                                 android:textSize="12sp" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/swFirefoxProfile"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Firefox Browser Profile (Firefox UA)"
+                                android:textColor="@color/wx_text"
+                                android:textSize="12sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="42dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/wx_card_bg"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="10dp">
+
+                                <TextView
+                                    android:id="@+id/tvDesktopZoomVal"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Zoom Width: 1260px"
+                                    android:textColor="#38BDF8"
+                                    android:textSize="11sp" />
+
+                                <Button
+                                    android:id="@+id/btnMenuZoomOut"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="30dp"
+                                    android:backgroundTint="@color/wx_card"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="Smaller −"
+                                    android:textAllCaps="false"
+                                    android:textColor="@color/wx_text"
+                                    android:textSize="10.5sp"
+                                    app:cornerRadius="14dp" />
+
+                                <Button
+                                    android:id="@+id/btnMenuZoomIn"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="30dp"
+                                    android:layout_marginStart="5dp"
+                                    android:backgroundTint="@color/wx_card"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="Larger +"
+                                    android:textAllCaps="false"
+                                    android:textColor="@color/wx_text"
+                                    android:textSize="10.5sp"
+                                    app:cornerRadius="14dp" />
+                            </LinearLayout>
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/swAutoClearSession"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
                                 android:checked="true"
                                 android:text="Auto Clear Cookies Before New Account"
                                 android:textColor="@color/wx_text"
@@ -902,11 +1046,11 @@ Email: ..."
                             <EditText
                                 android:id="@+id/etCustomPw"
                                 android:layout_width="match_parent"
-                                android:layout_height="38dp"
+                                android:layout_height="40dp"
                                 android:layout_marginTop="6dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:hint="Custom Password (when Random is OFF)"
-                                android:paddingHorizontal="8dp"
+                                android:paddingHorizontal="10dp"
                                 android:singleLine="true"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
@@ -915,11 +1059,11 @@ Email: ..."
                             <EditText
                                 android:id="@+id/etDob"
                                 android:layout_width="match_parent"
-                                android:layout_height="38dp"
+                                android:layout_height="40dp"
                                 android:layout_marginTop="6dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:hint="DOB: 01/01/1990"
-                                android:paddingHorizontal="8dp"
+                                android:paddingHorizontal="10dp"
                                 android:singleLine="true"
                                 android:text="01/01/1990"
                                 android:textColor="@color/wx_text"
@@ -929,24 +1073,26 @@ Email: ..."
                             <Button
                                 android:id="@+id/btnCopyLiveCookies"
                                 android:layout_width="match_parent"
-                                android:layout_height="38dp"
+                                android:layout_height="40dp"
                                 android:layout_marginTop="8dp"
                                 android:backgroundTint="@color/wx_accent"
                                 android:text="Copy Full Live IG Cookies Now"
                                 android:textAllCaps="false"
                                 android:textColor="#FFFFFF"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                app:cornerRadius="16dp" />
 
                             <Button
                                 android:id="@+id/btnWipeBrowserSession"
                                 android:layout_width="match_parent"
-                                android:layout_height="38dp"
+                                android:layout_height="40dp"
                                 android:layout_marginTop="5dp"
                                 android:backgroundTint="@color/wx_danger"
                                 android:text="Wipe All Cookies &amp; Cache (Fresh Browser)"
                                 android:textAllCaps="false"
                                 android:textColor="#FFFFFF"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                app:cornerRadius="16dp" />
                         </LinearLayout>
 
                         <!-- PANE 4: SAVED VAULT -->
@@ -973,7 +1119,8 @@ Email: ..."
                                     android:text="Saved (0)"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="11.5sp" />
+                                    android:textSize="11.5sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnVaultFailedTab"
@@ -987,7 +1134,8 @@ Email: ..."
                                     android:text="Failed (0)"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="11.5sp" />
+                                    android:textSize="11.5sp"
+                                    app:cornerRadius="14dp" />
                             </LinearLayout>
 
                             <EditText
@@ -998,11 +1146,11 @@ Email: ..."
                                 android:background="@drawable/wx_card_bg"
                                 android:cursorVisible="false"
                                 android:focusable="false"
-                                android:inputType="none"
                                 android:fontFamily="monospace"
                                 android:gravity="top|start"
                                 android:hint="No saved 2FA accounts yet"
-                                android:padding="8dp"
+                                android:inputType="none"
+                                android:padding="10dp"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
                                 android:textSize="10.5sp" />
@@ -1010,14 +1158,15 @@ Email: ..."
                             <Button
                                 android:id="@+id/btnExportCsv"
                                 android:layout_width="match_parent"
-                                android:layout_height="40dp"
+                                android:layout_height="42dp"
                                 android:layout_marginTop="7dp"
                                 android:backgroundTint="@color/wx_emerald"
                                 android:text="Export CSV (Excel Cols A–E)"
                                 android:textAllCaps="false"
                                 android:textColor="#FFFFFF"
                                 android:textSize="12sp"
-                                android:textStyle="bold" />
+                                android:textStyle="bold"
+                                app:cornerRadius="16dp" />
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -1036,7 +1185,8 @@ Email: ..."
                                     android:text="Copy All"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnExportTxt"
@@ -1050,7 +1200,8 @@ Email: ..."
                                     android:text="Export TXT"
                                     android:textAllCaps="false"
                                     android:textColor="#FFFFFF"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -1070,7 +1221,8 @@ Email: ..."
                                     android:text="Restore"
                                     android:textAllCaps="false"
                                     android:textColor="@color/wx_text"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
 
                                 <Button
                                     android:id="@+id/btnVaultClear"
@@ -1084,7 +1236,8 @@ Email: ..."
                                     android:text="Clear List"
                                     android:textAllCaps="false"
                                     android:textColor="#F87171"
-                                    android:textSize="11sp" />
+                                    android:textSize="11sp"
+                                    app:cornerRadius="14dp" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
