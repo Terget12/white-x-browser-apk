@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
     private var currentVaultKind = "saved"
     private var lastSavedText = ""
     private var lastFailedText = ""
-    private var isDesktopUa = true
+    private var isDesktopUa = false
     private var isFirefoxProfile = true
     private var desktopWidthPx = 620
     private var mobileZoomScale = 1.0f
@@ -198,7 +198,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun unwrapPrefString(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.startsWith("{"__wxTyped":1,")) {
+        if (trimmed.startsWith("{\"__wxTyped\":1,")) {
             return try {
                 JSONObject(trimmed).optString("v", "").trim()
             } catch (_: Exception) {

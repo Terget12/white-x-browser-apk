@@ -53,7 +53,7 @@ object LicenseManager {
     fun getOrCreateDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         val rawSaved = (prefs.getString("igaf-device-id", "") ?: "").trim()
-        val saved = if (rawSaved.startsWith("{"__wxTyped":1,")) {
+        val saved = if (rawSaved.startsWith("{\"__wxTyped\":1,")) {
             try { JSONObject(rawSaved).optString("v", "").trim() } catch (_: Exception) { "" }
         } else rawSaved
         if (saved.startsWith("TOOLS-WX-AND-") && saved.length >= 21) {
