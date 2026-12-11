@@ -158,11 +158,12 @@
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
-                    android:text="Phone"
+                    android:text="Desktop"
                     android:textAllCaps="false"
                     android:textColor="#38BDF8"
                     android:textSize="11sp"
                     android:textStyle="bold"
+                    android:visibility="gone"
                     app:cornerRadius="15dp" />
 
                 <!-- Joined Compact Zoom Control [ − | % | + ] -->
@@ -302,7 +303,7 @@
                         android:id="@+id/tvMenuTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="WHITE X AUTOMATION"
+                        android:text="WHITE IG AUTOMATION"
                         android:textColor="@color/wx_text"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
@@ -457,6 +458,7 @@
                         android:textAllCaps="false"
                         android:textColor="@color/wx_text"
                         android:textSize="11sp"
+                        android:visibility="visible"
                         app:cornerRadius="14dp" />
 
                     <Button
@@ -526,6 +528,7 @@
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="36dp"
+                                android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
                                 <Button
@@ -574,6 +577,8 @@
                                     app:cornerRadius="14dp" />
                             </LinearLayout>
 
+                            
+
                             <TextView
                                 android:id="@+id/tvQueueCount"
                                 android:layout_width="wrap_content"
@@ -591,15 +596,14 @@
                                 android:background="@drawable/wx_card_bg"
                                 android:fontFamily="monospace"
                                 android:gravity="top|start"
-                                android:hint="First name: ...
-Login: ...
-Password: ...
-Email: ..."
+                                android:hint="First name: ...\nLogin: ...\nPassword: ...\nEmail: ..."
                                 android:inputType="textMultiLine|textNoSuggestions"
                                 android:padding="10dp"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
                                 android:textSize="11.5sp" />
+
+                            
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -878,19 +882,30 @@ Email: ..."
                                 android:id="@+id/swDesktopUa"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:checked="false"
+                                android:checked="true"
                                 android:text="Desktop Mode"
                                 android:textColor="@color/wx_text"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:visibility="gone" />
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/swFirefoxProfile"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:text="Firefox UA"
+                                android:text="Firefox Browser Profile"
                                 android:textColor="@color/wx_text"
                                 android:textSize="12sp" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/swBraveProfile"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="false"
+                                android:text="Brave Mobile Shield"
+                                android:textColor="@color/wx_text"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -989,7 +1004,8 @@ Email: ..."
                                 android:text="01/01/1990"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:visibility="visible" />
 
                             <Button
                                 android:id="@+id/btnCopyLiveCookies"
@@ -1237,7 +1253,7 @@ Email: ..."
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Enter your WXM-... license key to unlock WHITE X Browser."
+                        android:text="Enter your WXM-... license key to unlock WHITE IG AUTOMATION."
                         android:textColor="@color/wx_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>

@@ -27,6 +27,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebStorage
@@ -46,6 +47,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -115,6 +118,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swRandomPw: SwitchCompat
     private lateinit var swDesktopUa: SwitchCompat
     private lateinit var swFirefoxProfile: SwitchCompat
+    private lateinit var swBraveProfile: SwitchCompat
     private lateinit var tvDesktopZoomVal: TextView
     private lateinit var tvQuickZoomBadge: TextView
     private lateinit var btnMenuZoomOut: Button
@@ -138,8 +142,9 @@ class MainActivity : AppCompatActivity() {
     private var currentVaultKind = "saved"
     private var lastSavedText = ""
     private var lastFailedText = ""
-    private var isDesktopUa = false
+    private var isDesktopUa = true
     private var isFirefoxProfile = true
+    private var isBraveProfile = false
     private var desktopWidthPx = 620
     private var mobileZoomScale = 1.0f
     private var isLicenseUnlocked = false
@@ -151,9 +156,10 @@ class MainActivity : AppCompatActivity() {
     private var lastVerifyResult: LicenseVerifyResult? = null
 
     private val chromeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
+    private val braveMobileUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private val chromeDesktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    private val firefoxMobileUa = "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0"
-    private val firefoxDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+    private val firefoxMobileUa = "Mozilla/5.0 (Android 14; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0"
+    private val firefoxDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0"
 
     private val pickMailFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
@@ -270,6 +276,7 @@ class MainActivity : AppCompatActivity() {
         swRandomPw = findViewById(R.id.swRandomPw)
         swDesktopUa = findViewById(R.id.swDesktopUa)
         swFirefoxProfile = findViewById(R.id.swFirefoxProfile)
+        swBraveProfile = findViewById(R.id.swBraveProfile)
         tvDesktopZoomVal = findViewById(R.id.tvDesktopZoomVal)
         tvQuickZoomBadge = findViewById(R.id.tvQuickZoomBadge)
         btnMenuZoomOut = findViewById(R.id.btnMenuZoomOut)
@@ -310,12 +317,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
-        if (prefs.contains("wx-desktop-ua")) isDesktopUa = prefs.getBoolean("wx-desktop-ua", isDesktopUa)
+        isDesktopUa = true
         if (prefs.contains("wx-firefox-ua")) isFirefoxProfile = prefs.getBoolean("wx-firefox-ua", isFirefoxProfile)
+        if (prefs.contains("wx-brave-profile")) isBraveProfile = prefs.getBoolean("wx-brave-profile", isBraveProfile)
         if (prefs.contains("wx-desktop-width-v2")) desktopWidthPx = prefs.getInt("wx-desktop-width-v2", desktopWidthPx).coerceIn(220, 2400)
         if (prefs.contains("wx-auto-clear-session")) swAutoClearSession.isChecked = prefs.getBoolean("wx-auto-clear-session", swAutoClearSession.isChecked)
+        val savedCommonPw = prefs.getString("wx-common-password", "") ?: ""
+        if (savedCommonPw.isNotEmpty()) etCustomPw.setText(savedCommonPw)
         swDesktopUa.isChecked = isDesktopUa
         swFirefoxProfile.isChecked = isFirefoxProfile
+        swBraveProfile.isChecked = isBraveProfile
         updateZoomLabel()
 
         val toolsId = LicenseManager.getOrCreateDeviceId(this)
@@ -358,12 +369,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildCleanChromeMobileUa(): String {
+        return try {
+            val raw = WebSettings.getDefaultUserAgent(this)
+            val cleaned = raw
+                .replace("; wv)", ")")
+                .replace("; wv;", ";")
+                .replace("Version/4.0 ", "")
+                .trim()
+            if (cleaned.isNotBlank()) cleaned else chromeMobileUa
+        } catch (_: Exception) {
+            chromeMobileUa
+        }
+    }
+
     private fun currentUserAgent(): String {
         return if (isDesktopUa) {
             if (isFirefoxProfile) firefoxDesktopUa else chromeDesktopUa
         } else {
-            if (isFirefoxProfile) firefoxMobileUa else chromeMobileUa
+            if (isFirefoxProfile) {
+                firefoxMobileUa
+            } else if (isBraveProfile) {
+                braveMobileUa
+            } else {
+                buildCleanChromeMobileUa()
+            }
         }
+    }
+
+    private fun injectFirefoxProfileScript() {
+        if (!isFirefoxProfile) return
+        val oscpuVal = if (isDesktopUa) "Windows NT 10.0; Win64; x64" else "Linux aarch64"
+        val js = "(function(){" +
+            "try{" +
+            "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+            "def(navigator,'vendor','');" +
+            "def(navigator,'productSub','20100101');" +
+            "def(navigator,'buildID','20181001000000');" +
+            "def(navigator,'oscpu','" + oscpuVal + "');" +
+            "def(navigator,'userAgentData',undefined);" +
+            "def(navigator,'webdriver',false);" +
+            "}catch(e){}" +
+            "})();"
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectBraveShieldScript() {
+        if (!isBraveProfile || isFirefoxProfile) return
+        val js = "(function(){try{Object.defineProperty(navigator,'brave',{configurable:true,get:function(){return {isBrave:function(){return Promise.resolve(true);}};}});}catch(e){}})();"
+        webView.evaluateJavascript(js, null)
     }
 
     private fun computeDesktopScalePercent(): Int {
@@ -382,6 +436,9 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(true)
@@ -391,6 +448,11 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = currentUserAgent()
         }
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+            }
+        } catch (_: Throwable) {}
         webView.setInitialScale(if (isDesktopUa) computeDesktopScalePercent() else 0)
         updateUaButtonLabel()
 
@@ -410,9 +472,22 @@ class MainActivity : AppCompatActivity() {
                 return sch != "http" && sch != "https"
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    hasLoadedHomeUrl = false
+                }
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (!url.isNullOrBlank()) etUrl.setText(url)
+                injectFirefoxProfileScript()
+                injectBraveShieldScript()
                 if (isDesktopUa) {
                     webView.setInitialScale(computeDesktopScalePercent())
                     mainHandler.postDelayed({ injectDesktopViewportZoom() }, 250L)
@@ -422,13 +497,15 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank()) etUrl.setText(url)
+                injectFirefoxProfileScript()
+                injectBraveShieldScript()
                 if (isDesktopUa) {
                     injectDesktopViewportZoom()
                     mainHandler.postDelayed({ injectDesktopViewportZoom() }, 500L)
                 }
                 if (isLicenseUnlocked) {
                     val host = Uri.parse(url ?: "").host?.lowercase() ?: ""
-                    if (host.endsWith("instagram.com") || host.endsWith("facebook.com")) {
+                    if (host.endsWith("instagram.com") || host.endsWith("facebook.com") || host.endsWith("meta.com")) {
                         injectAutomationEngine()
                     }
                 }
@@ -459,7 +536,7 @@ class MainActivity : AppCompatActivity() {
             webView.loadUrl("https://www.instagram.com/")
         }
         btnQuickUa.setOnClickListener {
-            isDesktopUa = !isDesktopUa
+            isDesktopUa = true
             swDesktopUa.isChecked = isDesktopUa
             saveBrowserViewPrefs()
             applyUserAgent()
@@ -473,6 +550,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("wx-desktop-ua", isDesktopUa)
             .putBoolean("wx-firefox-ua", isFirefoxProfile)
+            .putBoolean("wx-brave-profile", isBraveProfile)
             .putInt("wx-desktop-width-v2", desktopWidthPx)
             .apply()
     }
@@ -602,6 +680,10 @@ class MainActivity : AppCompatActivity() {
                 if (!isLicenseUnlocked) return@postDelayed
                 lastVerifyResult?.let { lr ->
                     evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(lr.toEngineSnapshotJson()) + ");")
+                }
+                val savedPw = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).getString("wx-common-password", "") ?: ""
+                if (savedPw.isNotEmpty()) {
+                    evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", savedPw).toString()) + ");")
                 }
             }, 120L)
         } catch (e: Exception) {
@@ -913,13 +995,31 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnStartRun).setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
             val txt = etAccountInput.text.toString()
-            if (swAutoClearSession.isChecked) {
-                val curUrl = webView.url ?: ""
-                if (!curUrl.contains("accountscenter.instagram.com")) {
-                    CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush() }
+            val pwTxt = etCustomPw.text.toString()
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+                .putString("wx-common-password", pwTxt)
+                .apply()
+            val curUrl = webView.url ?: ""
+            val cm = CookieManager.getInstance()
+            val existingIgCookies = cm.getCookie("https://www.instagram.com") ?: ""
+            val hasLoggedInSession = existingIgCookies.contains("sessionid=") || existingIgCookies.contains("ds_user_id=")
+            val needCleanReload = swAutoClearSession.isChecked &&
+                !curUrl.contains("accountscenter.instagram.com") &&
+                (hasLoggedInSession || !curUrl.contains("instagram.com/accounts/login"))
+            if (needCleanReload) {
+                evalBridge("window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) + "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));")
+                cm.removeAllCookies {
+                    cm.flush()
+                    mainHandler.post {
+                        webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+                    }
                 }
+            } else {
+                if (!curUrl.contains("instagram.com")) {
+                    webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+                }
+                evalBridge("window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) + "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));")
             }
-            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + ");")
             toggleMenu(false)
         }
         findViewById<Button>(R.id.btnStopRun).setOnClickListener {
@@ -963,9 +1063,11 @@ class MainActivity : AppCompatActivity() {
         swSaveAccounts.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("saveAccounts", c)) }
         swSaveEmail.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("saveEmail", c)) }
         swRandomPw.setOnCheckedChangeListener { _, c -> if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("randomPassword", c)) }
-        swDesktopUa.setOnCheckedChangeListener { _, checked ->
-            if (isDesktopUa != checked) {
-                isDesktopUa = checked
+        swDesktopUa.setOnCheckedChangeListener { _, _ ->
+            val enforced = true
+            if (swDesktopUa.isChecked != enforced) swDesktopUa.isChecked = enforced
+            if (isDesktopUa != enforced) {
+                isDesktopUa = enforced
                 saveBrowserViewPrefs()
                 applyUserAgent()
             }
@@ -973,9 +1075,25 @@ class MainActivity : AppCompatActivity() {
         swFirefoxProfile.setOnCheckedChangeListener { _, checked ->
             if (isFirefoxProfile != checked) {
                 isFirefoxProfile = checked
+                if (checked && isBraveProfile) {
+                    isBraveProfile = false
+                    swBraveProfile.isChecked = false
+                }
                 saveBrowserViewPrefs()
                 applyUserAgent()
-                toast(if (checked) "Firefox UA" else "Chrome UA")
+                toast(if (checked) "Firefox Browser Profile ON" else if (isBraveProfile) "Brave Mobile UA" else "Chrome UA")
+            }
+        }
+        swBraveProfile.setOnCheckedChangeListener { _, checked ->
+            if (isBraveProfile != checked) {
+                isBraveProfile = checked
+                if (checked && isFirefoxProfile) {
+                    isFirefoxProfile = false
+                    swFirefoxProfile.isChecked = false
+                }
+                saveBrowserViewPrefs()
+                applyUserAgent()
+                toast(if (checked) "Brave Mobile Shield ON" else if (isFirefoxProfile) "Firefox Browser Profile ON" else "Chrome UA")
             }
         }
         swAutoClearSession.setOnCheckedChangeListener { _, checked ->
@@ -990,7 +1108,11 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("commonPassword", s?.toString() ?: ""))
+                val pw = s?.toString() ?: ""
+                getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+                    .putString("wx-common-password", pw)
+                    .apply()
+                if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("commonPassword", pw))
             }
         })
         etDob.addTextChangedListener(object : TextWatcher {
@@ -1079,6 +1201,18 @@ class MainActivity : AppCompatActivity() {
             val a = cm.getCookie("https://www.instagram.com") ?: ""
             val b = cm.getCookie("https://accountscenter.instagram.com") ?: ""
             return listOf(a, b).filter { it.isNotBlank() }.joinToString("; ")
+        }
+
+        @JavascriptInterface
+        fun clearSessionCookies() {
+            if (!isLicenseUnlocked) return
+            mainHandler.post {
+                try {
+                    val cm = CookieManager.getInstance()
+                    cm.removeAllCookies { cm.flush() }
+                    WebStorage.getInstance().deleteAllData()
+                } catch (_: Exception) {}
+            }
         }
 
         @JavascriptInterface
@@ -1234,7 +1368,7 @@ class MainActivity : AppCompatActivity() {
                     swRandomPw.isChecked = s.optBoolean("randomPassword", true)
 
                     val cp = s.optString("commonPassword", "")
-                    if (!etCustomPw.hasFocus() && etCustomPw.text.toString() != cp) etCustomPw.setText(cp)
+                    if (cp.isNotEmpty() && !etCustomPw.hasFocus() && etCustomPw.text.toString() != cp) etCustomPw.setText(cp)
                     val dob = s.optString("dob", "")
                     if (!etDob.hasFocus() && dob.isNotBlank() && etDob.text.toString() != dob) etDob.setText(dob)
 

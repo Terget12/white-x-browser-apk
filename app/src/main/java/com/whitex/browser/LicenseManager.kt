@@ -47,7 +47,7 @@ object LicenseManager {
     private const val PROJECT_ID = "ecstatic-mile-16vp2"
     private const val DATABASE_ID = "ai-studio-igautofillstudio-d32dbf98-ffe2-4d08-9d2a-7c699046fcd5"
     private const val API_KEY = "AIzaSyAmE3VG07H-a6rpS20-XRJSiCiI5ceCOHM"
-    private val KEY_REGEX = Regex("^WX[PM]?-([1-9][0-9]{0,3}D|([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])H)-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
+    private val KEY_REGEX = Regex("^WX[PM]?-([1-9][0-9]{0,3}D|([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])H)-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$$")
 
     @SuppressLint("HardwareIds")
     fun getOrCreateDeviceId(context: Context): String {
@@ -137,6 +137,13 @@ object LicenseManager {
 
     fun verifyOrActivate(context: Context, rawKey: String, allowActivate: Boolean): LicenseVerifyResult {
         val cleanKey = rawKey.trim().uppercase().replace(Regex("\\s+"), "")
+        if (cleanKey.startsWith("IG")) {
+            return LicenseVerifyResult(
+                ok = false,
+                code = "PRODUCT_MISMATCH",
+                message = "IG Creator keys only work in IG Creator. Enter a WHITE X Phone key (WXM-...)."
+            )
+        }
         if (!KEY_REGEX.matches(cleanKey)) {
             return LicenseVerifyResult(
                 ok = false,
@@ -184,6 +191,24 @@ object LicenseManager {
         val docDevice = fields.optJSONObject("deviceId")?.optString("stringValue", "")?.trim() ?: ""
         val activatedIso = fields.optJSONObject("activatedAt")?.optString("timestampValue", "") ?: ""
 
+        // Anti-duplicate Free Trial Lock: ONLY applies to WHITE X Trial keys (planHours > 0).
+        // Paid day-plan licenses (planDays >= 1, planHours == 0) NEVER check or block on /trialLocks!
+        val isWhiteXTrial = planHours > 0
+        if (isWhiteXTrial && allowActivate) {
+            val lockUrl = "$base/trialLocks/${URLEncoder.encode(deviceId, "UTF-8")}?key=${URLEncoder.encode(API_KEY, "UTF-8")}"
+            val (lockStatus, lockData, _) = httpJson("GET", lockUrl, null)
+            if (lockStatus in 200..299 && lockData != null) {
+                val lockedKey = lockData.optJSONObject("fields")?.optJSONObject("licenseKey")?.optString("stringValue", "")?.trim()?.uppercase() ?: ""
+                if (lockedKey.isNotBlank() && lockedKey != cleanKey) {
+                    return LicenseVerifyResult(
+                        ok = false,
+                        code = "TRIAL_ALREADY_USED",
+                        message = "Already Trial Used: This phone Tools ID has already used a free trial. Purchase a paid license to activate."
+                    )
+                }
+            }
+        }
+
         val boundList = mutableListOf<String>()
         val boundArr = fields.optJSONObject("boundDevices")?.optJSONObject("arrayValue")?.optJSONArray("values")
         if (boundArr != null) {
@@ -205,7 +230,7 @@ object LicenseManager {
         val isKnown = (docDevice.isNotBlank() && docDevice == deviceId) || boundList.contains(deviceId)
         val existingList = if (boundList.isNotEmpty()) boundList else if (docDevice.isNotBlank()) listOf(docDevice) else emptyList()
         val currentCount = maxOf(usedActs, existingList.size)
-        val canRebind = hasMaxActs && currentCount < maxActs && existingList.size < 50 && (docDevice.isBlank() || (allowActivate && activatedIso.isNotBlank()))
+        val canRebind = hasMaxActs && currentCount < maxActs && existingList.size < 50 && (docDevice.isBlank() || allowActivate)
 
         if (docDevice.isNotBlank() && !isKnown && !canRebind) {
             val errMsg = if (maxActs > 1) {
@@ -251,6 +276,20 @@ object LicenseManager {
             writeObj.put("updateMask", JSONObject().put("fieldPaths", mask))
             writeObj.put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "lastSeenAt").put("setToServerValue", "REQUEST_TIME")))
             writeObj.put("currentDocument", JSONObject().put("exists", true))
+        } else if (docDevice.isNotBlank() && activatedIso.isBlank() && isKnown) {
+            if (!allowActivate) {
+                return LicenseVerifyResult(false, "NEEDS_ACTIVATION", "Enter your phone license key (WXM-...) and tap Activate.")
+            }
+            val transforms = JSONArray()
+                .put(JSONObject().put("fieldPath", "activatedAt").put("setToServerValue", "REQUEST_TIME"))
+                .put(JSONObject().put("fieldPath", "lastSeenAt").put("setToServerValue", "REQUEST_TIME"))
+            writeObj.put(
+                "transform",
+                JSONObject()
+                    .put("document", docName)
+                    .put("fieldTransforms", transforms)
+            )
+            writeObj.put("currentDocument", JSONObject().put("exists", true))
         } else if (docDevice.isNotBlank() && !isKnown && canRebind) {
             if (!allowActivate) {
                 return LicenseVerifyResult(false, "NEEDS_ACTIVATION", "Enter your phone license key (WXM-...) and tap Activate.")
@@ -261,9 +300,14 @@ object LicenseManager {
                 .put("deviceId", JSONObject().put("stringValue", deviceId))
                 .put("boundDevices", toFsArray(nextList))
                 .put("usedActivations", JSONObject().put("integerValue", nextUsed.toString()))
+            val rebindTransforms = JSONArray()
+            if (activatedIso.isBlank()) {
+                rebindTransforms.put(JSONObject().put("fieldPath", "activatedAt").put("setToServerValue", "REQUEST_TIME"))
+            }
+            rebindTransforms.put(JSONObject().put("fieldPath", "lastSeenAt").put("setToServerValue", "REQUEST_TIME"))
             writeObj.put("update", JSONObject().put("name", docName).put("fields", uFields))
             writeObj.put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("deviceId").put("boundDevices").put("usedActivations")))
-            writeObj.put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "lastSeenAt").put("setToServerValue", "REQUEST_TIME")))
+            writeObj.put("updateTransforms", rebindTransforms)
             writeObj.put("currentDocument", JSONObject().put("exists", true))
         } else {
             writeObj.put(
@@ -293,6 +337,21 @@ object LicenseManager {
         val remainingMs = maxOf(0L, expiresAtMs - srvNowMs)
         if (remainingMs <= 0L) {
             return LicenseVerifyResult(false, "EXPIRED", "License has expired. Renew to continue.")
+        }
+
+        if (isWhiteXTrial && allowActivate) {
+            try {
+                val lockDocName = "projects/$PROJECT_ID/databases/$DATABASE_ID/documents/trialLocks/$deviceId"
+                val lockFields = JSONObject()
+                    .put("lockId", JSONObject().put("stringValue", deviceId))
+                    .put("licenseKey", JSONObject().put("stringValue", cleanKey))
+                    .put("targetPlatform", JSONObject().put("stringValue", "mobile"))
+                val lockWrite = JSONObject()
+                    .put("update", JSONObject().put("name", lockDocName).put("fields", lockFields))
+                    .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "lockedAt").put("setToServerValue", "REQUEST_TIME")))
+                    .put("currentDocument", JSONObject().put("exists", false))
+                httpJson("POST", commitUrl, JSONObject().put("writes", JSONArray().put(lockWrite)))
+            } catch (_: Exception) {}
         }
 
         val res = LicenseVerifyResult(

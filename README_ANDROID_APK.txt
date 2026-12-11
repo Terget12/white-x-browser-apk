@@ -1,16 +1,15 @@
-WHITE X AUTOMATION — Android Browser-System App (Phone WXM-... License Edition)
+WHITE IG AUTOMATION — Android Browser-System App (Phone WXM-... License Edition)
 Developer by SAFAYET KHONDOKAR
 ==========================================================================
 
 WHAT THIS APP IS:
 - Standalone Android Chromium WebView Browser with ALL WHITE X Automation tools
   tucked inside a clean slide-out / bottom-sheet Menu ("Tools" button).
-- Uncluttered full-screen Instagram browsing — no floating popup blocking inputs.
+- Uncluttered full-screen Instagram browsing — background is blurred & locked until activated.
 - Full native CookieManager access (captures HttpOnly sessionid + all IG cookies),
-  native OkHttp/HttpURLConnection OTP mail inbox fetch (zero Instagram CSP blocks),
-  cross-domain SharedPreferences state across instagram.com & accountscenter, and
+  native OkHttp/HttpURLConnection support, cross-domain SharedPreferences state, and
   1-tap CSV (Excel) / TXT vault export via Android Share Sheet.
-- Phone License Lock: Accepts ONLY Phone keys (WXM-...) & mobile keys, strictly
+- Phone License Lock: Accepts ONLY Phone keys (WXM-...), strictly
   blocks PC keys (WXP-...). Locked exclusively to each phone's unique Tools ID:
   TOOLS-WX-AND-...
 

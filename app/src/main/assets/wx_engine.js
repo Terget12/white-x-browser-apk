@@ -120,7 +120,7 @@
               for (var i = 0; i < ks.length; i++) {
                 var k = ks[i];
                 var v = obj[k];
-                wire[k] = (typeof v === 'string' && (k === 'wx-ext-settings' || k === 'igaf-list' || k === 'igaf-v3-state' || k === 'igaf-license-key' || k === 'igaf-device-id'))
+                wire[k] = (typeof v === 'string' && (k === 'wx-ext-settings' || k === 'igaf-list' || k === 'igaf-v3-state' || k === 'igaf-license-key' || k === 'igaf-device-id' || k === 'igc-license-key' || k === 'igc-device-id'))
                   ? v
                   : encodePrefValue(v);
                 changes[k] = { newValue: v };
@@ -1423,7 +1423,7 @@ function wxDownloadTxtFile(filename, lines) {
   };
 
   function normalizeLicKey(k) {
-    return String(k || '').trim().toUpperCase().replace(/\s+/g, '');
+    return String(k || '').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[^A-Za-z0-9-]/g, '').toUpperCase();
   }
 
   function getLicKeyTargetPlatform(k) {
@@ -1792,7 +1792,7 @@ function wxDownloadTxtFile(filename, lines) {
             url: url,
             headers: { 'Content-Type': 'application/json' },
             data: bodyStr,
-            timeout: 3200,
+            timeout: 8000,
             onload: function (res) {
               var parsed = null;
               try { parsed = JSON.parse(res.responseText || '{}'); } catch (e) {}
@@ -1805,7 +1805,7 @@ function wxDownloadTxtFile(filename, lines) {
         } catch (e) {}
       }
       var ac = typeof AbortController === 'function' ? new AbortController() : null;
-      var tid = ac ? setTimeout(function () { try { ac.abort(); } catch (e) {} }, 3200) : null;
+      var tid = ac ? setTimeout(function () { try { ac.abort(); } catch (e) {} }, 8000) : null;
       fetch(url, {
         method: method,
         headers: { 'Content-Type': 'application/json' },
@@ -1863,7 +1863,7 @@ function wxDownloadTxtFile(filename, lines) {
     var isKnownBrowser = (docDevice && docDevice === deviceId) || boundDevices.indexOf(deviceId) !== -1;
     var existingList = boundDevices.length > 0 ? boundDevices : (docDevice ? [docDevice] : []);
     var currentCount = Math.max(usedActs, existingList.length);
-    var canRebindSlot = hasMaxActs && currentCount < maxActs && existingList.length < 50 && (!docDevice || (allowActivate && !!activatedIso));
+    var canRebindSlot = hasMaxActs && currentCount < maxActs && existingList.length < 50 && (!docDevice || allowActivate);
     if (docDevice && !isKnownBrowser && !canRebindSlot) {
       var isToolsLock = docDevice.indexOf('TOOLS-') === 0 || String(deviceId || '').indexOf('TOOLS-') === 0;
       return {
@@ -1919,12 +1919,34 @@ function wxDownloadTxtFile(filename, lines) {
           currentDocument: { exists: true }
         }]
       };
+    } else if (docDevice && !activatedIso && isKnownBrowser) {
+      if (!allowActivate) {
+        return { ok: false, code: 'NEEDS_ACTIVATION', message: 'Enter your license key and click Activate.' };
+      }
+      commitPayload = {
+        writes: [{
+          transform: {
+            document: docName,
+            fieldTransforms: [
+              { fieldPath: 'activatedAt', setToServerValue: 'REQUEST_TIME' },
+              { fieldPath: 'lastSeenAt', setToServerValue: 'REQUEST_TIME' }
+            ]
+          },
+          currentDocument: { exists: true }
+        }]
+      };
     } else if (docDevice && !isKnownBrowser && canRebindSlot) {
       if (!allowActivate) {
         return { ok: false, code: 'NEEDS_ACTIVATION', message: 'Enter your license key and click Activate.' };
       }
       var nextList = existingList.concat([deviceId]);
       var nextUsed = boundDevices.length > 0 ? nextList.length : (usedActs + 1);
+      var rebindTransforms = !activatedIso
+        ? [
+            { fieldPath: 'activatedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'lastSeenAt', setToServerValue: 'REQUEST_TIME' }
+          ]
+        : [{ fieldPath: 'lastSeenAt', setToServerValue: 'REQUEST_TIME' }];
       commitPayload = {
         writes: [{
           update: {
@@ -1936,7 +1958,7 @@ function wxDownloadTxtFile(filename, lines) {
             }
           },
           updateMask: { fieldPaths: ['deviceId', 'boundDevices', 'usedActivations'] },
-          updateTransforms: [{ fieldPath: 'lastSeenAt', setToServerValue: 'REQUEST_TIME' }],
+          updateTransforms: rebindTransforms,
           currentDocument: { exists: true }
         }]
       };
@@ -1993,6 +2015,9 @@ function wxDownloadTxtFile(filename, lines) {
       return { ok: false, code: 'PLATFORM_MISMATCH', message: platformBlockedReason || getPlatformBlockMessage() };
     }
     var cleanKey = normalizeLicKey(rawKey);
+    if (/^IG[PM]-/.test(cleanKey)) {
+      return { ok: false, code: 'PRODUCT_MISMATCH', message: 'IG Creator License Blocked: IGP-/IGM- keys only work inside IG Creator. Enter a WHITE X key (WXP-... or WXM-...).' };
+    }
     if (!LICENSE_KEY_RE.test(cleanKey)) {
       var expectedFmt = EXT_DEVICE_PLATFORM === 'mobile' ? 'WXM-7D-XXXX-XXXX-XXXX or WXM-2H-XXXX-XXXX-XXXX' : 'WXP-7D-XXXX-XXXX-XXXX or WXP-2H-XXXX-XXXX-XXXX';
       return { ok: false, code: 'INVALID_FORMAT', message: 'Invalid format. Expected ' + expectedFmt + '.' };
@@ -2012,7 +2037,7 @@ function wxDownloadTxtFile(filename, lines) {
       if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
         var bgRes = await new Promise(function (resolve) {
           var settled = false;
-          var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, 4500);
+          var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, 15000);
           try {
             chrome.runtime.sendMessage(
               { type: 'IG_LICENSE_CHECK', key: cleanKey, deviceId: deviceId, gpuToken: gpuTok, allowActivate: !!allowActivate },
@@ -5710,6 +5735,7 @@ function wxDownloadTxtFile(filename, lines) {
 
     panel = document.createElement('div');
     panel.id = 'ig-autofill-panel';
+    panel.dir = 'ltr';
     panel.innerHTML =
       '<div id="igaf-drag" style="margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:move;user-select:none;">' +
         '<div style="display:flex;align-items:center;gap:6px;min-width:0;">' +
@@ -5876,7 +5902,7 @@ function wxDownloadTxtFile(filename, lines) {
     if (isWxAndroidAppHost()) {
       panel.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;display:none !important;visibility:hidden !important;overflow:hidden;';
     } else {
-      panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483647;width:320px;max-width:95vw;max-height:92vh;overflow-y:auto;background:#0b1120;color:#f8fafc;border:1px solid #334155;border-radius:12px;padding:10px;box-shadow:0 10px 30px rgba(2,6,23,.55);font-family:system-ui,-apple-system,sans-serif;';
+      panel.style.cssText = 'position:fixed;top:12px;right:12px;z-index:2147483647;width:320px;max-width:95vw;max-height:92vh;overflow-y:auto;background:#0b1120;color:#f8fafc;border:1px solid #334155;border-radius:12px;padding:10px;box-shadow:0 10px 30px rgba(2,6,23,.55);font-family:system-ui,-apple-system,sans-serif;direction:ltr;text-align:left;';
     }
     (document.documentElement || document.body).appendChild(panel);
 
