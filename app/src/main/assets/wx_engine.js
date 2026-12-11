@@ -1341,7 +1341,7 @@ function wxDownloadTxtFile(filename, lines) {
     autoNextTimer = setTimeout(function () {
       if (!autoSession.active) return;
       if (!isActualSignupFormPage()) {
-        window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+        window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
         return;
       }
       startAutoMailItemAt(autoSession.index, true);
@@ -1397,7 +1397,7 @@ function wxDownloadTxtFile(filename, lines) {
       runtimeState.lastSignupRedirectAt = Date.now();
       setPhase(PHASES.SIGNUP_AND_2FA, true, 'Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Opening Instagram Signup page...');
       await saveStateAsync();
-      window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+      window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
       return;
     }
     runtimeState.lastSignupFillAt = Date.now();
@@ -3413,6 +3413,158 @@ function wxDownloadTxtFile(filename, lines) {
   var COOKIE_CONSENT_PHRASES = ['allow the use of cookies', 'use of cookies from instagram', 'use of cookies from meta', 'cookies from instagram on this browser', 'cookies and similar technologies', 'allow all cookies', 'allow essential and optional cookies', 'decline optional cookies', 'only allow essential cookies', 'manage cookies', 'cookie settings', 'cookies policy', 'разрешить использование файлов cookie', 'файлы cookie от instagram', 'разрешить все файлы cookie', 'отклонить необязательные файлы cookie', 'использование файлов cookie', 'дозволити використання файлів cookie', 'дозволити всі файли cookie', 'permitir el uso de cookies', 'permitir todas las cookies', 'rechazar cookies opcionales', 'autoriser l\'utilisation des cookies', 'autoriser tous les cookies', 'refuser les cookies optionnels', 'permitir o uso de cookies', 'permitir todos os cookies', 'recusar cookies opcionais', 'verwendung von cookies', 'alle cookies erlauben', 'optionale cookies ablehnen', 'alle akzeptieren', 'consenti l\'uso dei cookie', 'consenti tutti i cookie', 'rifiuta i cookie facoltativi', 'gebruik van cookies toestaan', 'alle cookies toestaan', 'optionele cookies weigeren', 'zezwól na używanie plików cookie', 'zezwól na wszystkie pliki cookie', 'odrzuć opcjonalne pliki cookie', 'çerezlerin kullanımına izin ver', 'tüm çerezlere izin ver', 'isteğe bağlı çerezleri reddet', 'izinkan penggunaan cookie', 'izinkan semua cookie', 'tolak cookie opsional', 'السماح باستخدام ملفات تعريف الارتباط', 'السماح بكل ملفات تعريف الارتباط', 'رفض ملفات تعريف الارتباط الاختيارية', 'اجازه استفاده از کوکی‌ها', 'پذیرش همه کوکی‌ها', 'کوکی‌های اختیاری', 'কুকিজ ব্যবহারের অনুমতি', 'সব কুকিজ অনুমতি দিন', 'ঐচ্ছিক কুকিজ প্রত্যাখ্যান', 'कुकीज़ के उपयोग की अनुमति', 'सभी कुकीज़ की अनुमति दें', 'cho phép sử dụng cookie', 'cho phép tất cả cookie', 'từ chối cookie tùy chọn', 'อนุญาตให้ใช้คุกกี้', 'อนุญาตคุกกี้ทั้งหมด', 'cookieの使用を許可', 'すべてのcookieを許可', 'オプションのcookieを拒否', '쿠키 사용 허용', '모든 쿠키 허용', '선택적 쿠키 거부', '允许使用 cookie', '允许所有 cookie', '允許使用 cookie', '允許所有 cookie', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
   var COOKIE_ACCEPT_BTN_WORDS = ['allow all cookies', 'allow essential and optional cookies', 'accept all cookies', 'accept all', 'allow cookies', 'decline optional cookies', 'only allow essential cookies', 'разрешить все файлы cookie', 'разрешить все cookie', 'принять все', 'разрешить необходимые и необязательные файлы cookie', 'отклонить необязательные файлы cookie', 'разрешить только необходимые файлы cookie', 'дозволити всі файли cookie', 'прийняти всі', 'відхилити необов’язкові файли cookie', 'permitir todas las cookies', 'aceptar todas', 'aceptar todas las cookies', 'rechazar cookies opcionales', 'autoriser tous les cookies', 'tout accepter', 'accepter tous les cookies', 'refuser les cookies optionnels', 'permitir todos os cookies', 'aceitar todos', 'aceitar todos os cookies', 'recusar cookies opcionais', 'alle cookies erlauben', 'alle cookies akzeptieren', 'alle akzeptieren', 'optionale cookies ablehnen', 'consenti tutti i cookie', 'accetta tutti i cookie', 'accetta tutto', 'rifiuta i cookie facoltativi', 'alle cookies toestaan', 'alle cookies accepteren', 'alles accepteren', 'optionele cookies weigeren', 'zezwól na wszystkie pliki cookie', 'zaakceptuj wszystkie', 'odrzuć opcjonalne pliki cookie', 'tüm çerezlere izin ver', 'tümünü kabul et', 'isteğe bağlı çerezleri reddet', 'izinkan semua cookie', 'terima semua', 'tolak cookie opsional', 'السماح بكل ملفات تعريف الارتباط', 'قبول الكل', 'رفض ملفات تعريف الارتباط الاختيارية', 'پذیرش همه کوکی‌ها', 'پذیرش همه', 'সব কুকিজ অনুমতি দিন', 'সব কুকি অনুমোদন করুন', 'সব গ্রহণ করুন', 'सभी कुकीज़ की अनुमति दें', 'सभी स्वीकार करें', 'cho phép tất cả cookie', 'chấp nhận tất cả', 'từ chối cookie tùy chọn', 'อนุญาตคุกกี้ทั้งหมด', 'ยอมรับทั้งหมด', 'すべてのcookieを許可', 'すべて許可', 'すべて同意', 'オプションのcookieを拒否', '모든 쿠키 허용', '모두 허용', '선택적 쿠키 거부', '允许所有 cookie', '全部允许', '全部接受', '允許所有 cookie', '全部允許', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
   var REVEAL_KEY_WORDS = ['can\'t scan it', 'can’t scan it', 'cant scan it', 'can\'t scan', 'can’t scan', 'set up manually', 'setup manually', 'enter setup key', 'show key', 'view key', 'copy key', 'не удается отсканировать', 'не удаётся отсканировать', 'настроить вручную', 'показать ключ', 'no puedes escanear', 'configurar manualmente', 'vous ne pouvez pas scanner', 'configurer manuellement', 'não consegue ler', 'configurar manualmente', 'kannst du nicht scannen', 'manuell einrichten', 'taranamıyor', 'manuel olarak kur', 'لا يمكنك المسح', 'الإعداد يدويًا', 'স্ক্যান করতে পারছেন না', 'スキャンできない', '手動で設定', '스캔할 수 없나요', '수동으로 설정', '无法扫描', '手動設定'];
+  var SUPPORTED_LANG_CODES = ["en","ru","uk","be","bg","sr","kk","uz","es","pt","fr","de","it","nl","ca","ro","pl","cs","sk","hu","hr","sl","lt","lv","et","sq","sv","nb","no","nn","da","fi","is","el","tr","az","ka","hy","ar","fa","ur","he","iw","ps","bn","hi","ne","mr","gu","pa","ta","te","kn","ml","si","or","id","in","ms","tl","fil","vi","th","my","km","lo","ja","ko","zh","sw","af","am","mn"];
+
+  var WX_LANG_POPUP_ID = 'wx-lang-unsupported-popup';
+  var WX_LAST_LANG_KEY = '__wx_last_ig_lang';
+
+  function wxNormalizeLangTag(raw) {
+    var s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!s || s === 'auto' || s === 'und' || s === 'null' || s === 'undefined') return '';
+    return /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/.test(s) ? s : '';
+  }
+
+  function wxGetLangBase(raw) {
+    var tag = wxNormalizeLangTag(raw);
+    if (!tag) return '';
+    return tag.split('-')[0];
+  }
+
+  function detectCurrentPageLang() {
+    var raw = '';
+    var label = '';
+    try {
+      var qs = new URLSearchParams(location.search || '');
+      var hl = wxNormalizeLangTag(qs.get('hl'));
+      if (hl) raw = hl;
+    } catch (e) {}
+    try {
+      var sel = document.querySelector('footer select, select[aria-label*="Language" i], select[aria-label*="ভাষা"]');
+      if (sel) {
+        var opt = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+        if (opt && opt.textContent) label = String(opt.textContent).trim();
+        if (!raw && sel.value) raw = wxNormalizeLangTag(sel.value);
+      }
+    } catch (e) {}
+    if (!raw) {
+      try {
+        raw = wxNormalizeLangTag(document.documentElement && document.documentElement.lang);
+      } catch (e) {}
+    }
+    if (raw) {
+      try { sessionStorage.setItem(WX_LAST_LANG_KEY, raw); } catch (e) {}
+      try {
+        if (window.WXAndroid && typeof window.WXAndroid.setActiveInstagramLang === 'function') {
+          window.WXAndroid.setActiveInstagramLang(raw);
+        }
+      } catch (e) {}
+    } else {
+      try { raw = wxNormalizeLangTag(sessionStorage.getItem(WX_LAST_LANG_KEY) || ''); } catch (e) {}
+    }
+    return { raw: raw, base: wxGetLangBase(raw), label: label || raw };
+  }
+
+  function isSupportedPageLanguage(rawLang) {
+    var base = wxGetLangBase(rawLang);
+    if (!base) return true;
+    return SUPPORTED_LANG_CODES.indexOf(base) !== -1;
+  }
+
+  function wxBuildInstagramUrlPreservingLang(targetUrl) {
+    var urlStr = String(targetUrl || '');
+    if (!urlStr || urlStr.toLowerCase().indexOf('instagram.com') === -1) return urlStr;
+    try {
+      var info = detectCurrentPageLang();
+      if (!info.raw) return urlStr;
+      var u = new URL(urlStr, location.origin);
+      if (!u.searchParams.get('hl')) {
+        u.searchParams.set('hl', info.raw);
+      }
+      return u.toString();
+    } catch (e) {
+      return urlStr;
+    }
+  }
+
+  function hideLanguageNotSupportedPopup() {
+    try {
+      var el = document.getElementById(WX_LANG_POPUP_ID);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    } catch (e) {}
+  }
+
+  function showLanguageNotSupportedPopup(langLabel) {
+    try {
+      if (!document.body) return;
+      var existing = document.getElementById(WX_LANG_POPUP_ID);
+      var displayLang = String(langLabel || '').trim();
+      var detailText = displayLang
+        ? 'Current language (' + displayLang + ') is not supported. Please switch to a supported language.'
+        : 'Current browser language is not supported. Please switch to a supported language.';
+      if (existing) {
+        var msgNode = existing.querySelector('[data-wx-lang-msg="1"]');
+        if (msgNode) msgNode.textContent = detailText;
+        return;
+      }
+      var box = document.createElement('div');
+      box.id = WX_LANG_POPUP_ID;
+      box.setAttribute('role', 'alert');
+      box.style.cssText =
+        'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+        'display:flex;align-items:center;gap:12px;max-width:92vw;min-width:260px;' +
+        'padding:12px 16px;border-radius:12px;background:#0f172a;color:#f8fafc;' +
+        'border:1.5px solid #f59e0b;box-shadow:0 12px 32px rgba(15,23,42,0.45);' +
+        'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
+      var icon = document.createElement('span');
+      icon.textContent = '⚠️';
+      icon.style.cssText = 'font-size:18px;line-height:1;flex-shrink:0;';
+      var body = document.createElement('div');
+      body.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;';
+      var title = document.createElement('div');
+      title.textContent = 'Language Not Supported';
+      title.style.cssText = 'font-size:13px;font-weight:700;color:#fbbf24;letter-spacing:0.01em;';
+      var desc = document.createElement('div');
+      desc.setAttribute('data-wx-lang-msg', '1');
+      desc.textContent = detailText;
+      desc.style.cssText = 'font-size:11.5px;color:#e2e8f0;line-height:1.35;';
+      body.appendChild(title);
+      body.appendChild(desc);
+      var closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕';
+      closeBtn.setAttribute('aria-label', 'Close');
+      closeBtn.style.cssText =
+        'background:transparent;border:none;color:#94a3b8;font-size:14px;font-weight:700;' +
+        'cursor:pointer;padding:2px 6px;line-height:1;flex-shrink:0;';
+      closeBtn.onclick = function () { hideLanguageNotSupportedPopup(); };
+      box.appendChild(icon);
+      box.appendChild(body);
+      box.appendChild(closeBtn);
+      document.body.appendChild(box);
+    } catch (e) {}
+  }
+
+  function checkPageLanguageSupportedOrWarn(stopIfUnsupported) {
+    var info = detectCurrentPageLang();
+    if (info.base && !isSupportedPageLanguage(info.raw)) {
+      showLanguageNotSupportedPopup(info.label || info.raw);
+      if (stopIfUnsupported) {
+        stopAutomation('Language Not Supported (' + (info.label || info.raw) + ')');
+      }
+      return false;
+    }
+    hideLanguageNotSupportedPopup();
+    return true;
+  }
+
+  try {
+    document.addEventListener('change', function (ev) {
+      var t = ev && ev.target;
+      if (t && t.tagName === 'SELECT') {
+        setTimeout(function () { checkPageLanguageSupportedOrWarn(false); }, 120);
+      }
+    }, true);
+  } catch (e) {}
 
   function fieldText(el) {
     var parts = [];
@@ -5198,8 +5350,9 @@ function wxDownloadTxtFile(filename, lines) {
             runtimeState.signupSubmitted = false;
             setStatusLabel('Step 1: Opening Instagram Signup page...');
             await saveStateAsync();
-            log('Step 1: On login/landing page -> redirecting to https://www.instagram.com/accounts/emailsignup/');
-            window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+            var signupTarget = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
+            log('Step 1: On login/landing page -> redirecting to ' + signupTarget);
+            window.location.href = signupTarget;
           }
           return;
         }
@@ -6386,6 +6539,9 @@ function wxDownloadTxtFile(filename, lines) {
       );
       return;
     }
+    if (!checkPageLanguageSupportedOrWarn(true)) {
+      return;
+    }
     var rawText = textarea ? textarea.value : '';
     var wantSubmit = doSubmit && CONFIG.AUTO_SUBMIT_DEFAULT && extSettings.logoutMode !== 'auto_fill';
     var currentSig = computeAccountInputSig(rawText, extSettings.workflowMode);
@@ -6462,7 +6618,7 @@ function wxDownloadTxtFile(filename, lines) {
         runtimeState.lastSignupRedirectAt = Date.now();
         setPhase(PHASES.SIGNUP_AND_2FA, true, 'Step 1: Opening Instagram Signup page...');
         await saveStateAsync();
-        window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+        window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
         return;
       }
       var resumeAcct = (extSettings.workflowMode === 'auto' && autoSession.currentAcct)
@@ -6565,7 +6721,7 @@ function wxDownloadTxtFile(filename, lines) {
       runtimeState.lastSignupRedirectAt = Date.now();
       setPhase(PHASES.SIGNUP_AND_2FA, true, 'Step 1: Opening Instagram Signup page...');
       await saveStateAsync();
-      window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+      window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
       return;
     }
 
@@ -6710,12 +6866,15 @@ function wxDownloadTxtFile(filename, lines) {
         autoSession.pendingNextAfterLogout = false;
         persistAutoSession();
         if (pNow.indexOf('/accounts/emailsignup') === -1) {
-          window.location.href = 'https://www.instagram.com/accounts/emailsignup/';
+          window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
         } else {
           startAutoMailItemAt(autoSession.index, true);
         }
         return;
       }
+    }
+    if (runtimeState.running && !checkPageLanguageSupportedOrWarn(true)) {
+      return;
     }
     automationTick();
   }, 220);

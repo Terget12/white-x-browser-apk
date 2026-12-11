@@ -154,6 +154,7 @@ class MainActivity : AppCompatActivity() {
     private var openToolsAfterUnlock = false
     private var lastLicenseErrorMsg = ""
     private var lastVerifyResult: LicenseVerifyResult? = null
+    private var activeIgLang = ""
 
     private val chromeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
     private val braveMobileUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -506,6 +507,7 @@ class MainActivity : AppCompatActivity() {
                 if (isLicenseUnlocked) {
                     val host = Uri.parse(url ?: "").host?.lowercase() ?: ""
                     if (host.endsWith("instagram.com") || host.endsWith("facebook.com") || host.endsWith("meta.com")) {
+                        captureCurrentPageLangFromWebView()
                         injectAutomationEngine()
                     }
                 }
@@ -530,10 +532,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnNavSignup).setOnClickListener {
-            webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+            webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/accounts/emailsignup/", activeIgLang))
         }
         findViewById<Button>(R.id.btnNavHome).setOnClickListener {
-            webView.loadUrl("https://www.instagram.com/")
+            webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/", activeIgLang))
         }
         btnQuickUa.setOnClickListener {
             isDesktopUa = true
@@ -869,16 +871,95 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun wipeBrowserSession() {
+    private fun normalizeIgLangParam(raw: String?): String {
+        val clean = (raw ?: "").trim().replace(""", "").replace("'", "").replace("_", "-").lowercase()
+        if (clean.isBlank() || clean == "null" || clean == "undefined" || clean == "auto") return ""
+        return if (Regex("^[a-z]{2,3}(-[a-z0-9]{2,4})?$").matches(clean)) clean else ""
+    }
+
+    private fun extractLangFromUrl(url: String?): String {
+        if (url.isNullOrBlank()) return ""
+        return try {
+            normalizeIgLangParam(Uri.parse(url).getQueryParameter("hl"))
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun appendLangToInstagramUrl(baseUrl: String, lang: String): String {
+        val cleanLang = normalizeIgLangParam(lang)
+        if (cleanLang.isBlank() || !baseUrl.lowercase().contains("instagram.com")) return baseUrl
+        return try {
+            val uri = Uri.parse(baseUrl)
+            if (!uri.getQueryParameter("hl").isNullOrBlank()) baseUrl
+            else uri.buildUpon().appendQueryParameter("hl", cleanLang).build().toString()
+        } catch (_: Exception) {
+            baseUrl
+        }
+    }
+
+    private fun captureCurrentPageLangFromWebView(onReady: ((String) -> Unit)? = null) {
+        val urlLang = extractLangFromUrl(webView.url)
+        if (urlLang.isNotBlank()) activeIgLang = urlLang
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{var p=new URLSearchParams(location.search||'').get('hl');if(p)return p;var sel=document.querySelector('footer select, select[aria-label*="Language" i], select[aria-label*="ভাষা"]');if(sel&&sel.value)return sel.value;return (document.documentElement&&document.documentElement.lang)||'';}catch(e){return '';}})();"
+            ) { res ->
+                val detected = normalizeIgLangParam(res)
+                if (detected.isNotBlank()) {
+                    activeIgLang = detected
+                }
+                onReady?.invoke(activeIgLang)
+            }
+        } catch (_: Exception) {
+            onReady?.invoke(activeIgLang)
+        }
+    }
+
+    private fun clearSessionCookiesPreservingLang(onDone: (() -> Unit)? = null) {
         val cm = CookieManager.getInstance()
-        cm.removeAllCookies { cm.flush() }
-        WebStorage.getInstance().deleteAllData()
-        webView.clearCache(true)
-        webView.clearHistory()
-        webView.clearFormData()
-        webView.evaluateJavascript("try{localStorage.clear();sessionStorage.clear();}catch(e){}", null)
-        webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
-        toast("All browser data cleared")
+        val preserved = mutableListOf<String>()
+        try {
+            val raw = cm.getCookie("https://www.instagram.com") ?: ""
+            raw.split(";").forEach { part ->
+                val trimmed = part.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) {
+                    val k = trimmed.substring(0, eq).trim().lowercase()
+                    if (k == "ig_lang" || k == "locale" || k == "lang") {
+                        preserved.add(trimmed)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        cm.removeAllCookies {
+            try {
+                preserved.forEach { kv ->
+                    cm.setCookie("https://www.instagram.com", "$kv; Domain=.instagram.com; Path=/; Secure")
+                }
+                if (activeIgLang.isNotBlank() && preserved.none { it.lowercase().startsWith("ig_lang=") }) {
+                    cm.setCookie("https://www.instagram.com", "ig_lang=$activeIgLang; Domain=.instagram.com; Path=/; Secure")
+                }
+                cm.flush()
+            } catch (_: Exception) {}
+            onDone?.invoke()
+        }
+    }
+
+    private fun wipeBrowserSession() {
+        captureCurrentPageLangFromWebView { lang ->
+            clearSessionCookiesPreservingLang {
+                mainHandler.post {
+                    WebStorage.getInstance().deleteAllData()
+                    webView.clearCache(true)
+                    webView.clearHistory()
+                    webView.clearFormData()
+                    webView.evaluateJavascript("try{localStorage.clear();sessionStorage.clear();}catch(e){}", null)
+                    webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/accounts/emailsignup/", lang))
+                    toast("All browser data cleared")
+                }
+            }
+        }
     }
 
     private fun toggleMenu(open: Boolean) {
@@ -1003,22 +1084,30 @@ class MainActivity : AppCompatActivity() {
             val cm = CookieManager.getInstance()
             val existingIgCookies = cm.getCookie("https://www.instagram.com") ?: ""
             val hasLoggedInSession = existingIgCookies.contains("sessionid=") || existingIgCookies.contains("ds_user_id=")
+            val isOnAuthRoute = curUrl.contains("/accounts/emailsignup") ||
+                curUrl.contains("/accounts/signup") ||
+                curUrl.contains("/accounts/login")
             val needCleanReload = swAutoClearSession.isChecked &&
                 !curUrl.contains("accountscenter.instagram.com") &&
-                (hasLoggedInSession || !curUrl.contains("instagram.com/accounts/login"))
+                (hasLoggedInSession || !isOnAuthRoute)
+            val startBridgeJs = "window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" +
+                JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) +
+                "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));"
             if (needCleanReload) {
-                evalBridge("window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) + "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));")
-                cm.removeAllCookies {
-                    cm.flush()
-                    mainHandler.post {
-                        webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+                captureCurrentPageLangFromWebView { lang ->
+                    evalBridge(startBridgeJs)
+                    clearSessionCookiesPreservingLang {
+                        mainHandler.post {
+                            webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/accounts/emailsignup/", lang))
+                        }
                     }
                 }
             } else {
+                captureCurrentPageLangFromWebView()
                 if (!curUrl.contains("instagram.com")) {
-                    webView.loadUrl("https://www.instagram.com/accounts/emailsignup/")
+                    webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/accounts/emailsignup/", activeIgLang))
                 }
-                evalBridge("window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) + "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));")
+                evalBridge(startBridgeJs)
             }
             toggleMenu(false)
         }
@@ -1204,13 +1293,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setActiveInstagramLang(lang: String) {
+            val clean = normalizeIgLangParam(lang)
+            if (clean.isNotBlank()) activeIgLang = clean
+        }
+
+        @JavascriptInterface
         fun clearSessionCookies() {
             if (!isLicenseUnlocked) return
             mainHandler.post {
                 try {
-                    val cm = CookieManager.getInstance()
-                    cm.removeAllCookies { cm.flush() }
-                    WebStorage.getInstance().deleteAllData()
+                    clearSessionCookiesPreservingLang {
+                        mainHandler.post {
+                            try { WebStorage.getInstance().deleteAllData() } catch (_: Exception) {}
+                        }
+                    }
                 } catch (_: Exception) {}
             }
         }
