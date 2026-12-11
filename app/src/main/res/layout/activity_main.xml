@@ -303,7 +303,7 @@
                         android:id="@+id/tvMenuTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="WHITE IG AUTOMATION"
+                        android:text="WHITE X Browser"
                         android:textColor="@color/wx_text"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
@@ -1253,7 +1253,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Enter your WXM-... license key to unlock WHITE IG AUTOMATION."
+                        android:text="Enter your WXM-... license key to unlock WHITE X Browser."
                         android:textColor="@color/wx_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>

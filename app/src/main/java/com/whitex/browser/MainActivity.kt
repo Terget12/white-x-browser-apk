@@ -872,7 +872,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun normalizeIgLangParam(raw: String?): String {
-        val clean = (raw ?: "").trim().replace(""", "").replace("'", "").replace("_", "-").lowercase()
+        val clean = (raw ?: "").trim().replace("\"", "").replace("'", "").replace("_", "-").lowercase()
         if (clean.isBlank() || clean == "null" || clean == "undefined" || clean == "auto") return ""
         return if (Regex("^[a-z]{2,3}(-[a-z0-9]{2,4})?$").matches(clean)) clean else ""
     }
@@ -903,7 +903,7 @@ class MainActivity : AppCompatActivity() {
         if (urlLang.isNotBlank()) activeIgLang = urlLang
         try {
             webView.evaluateJavascript(
-                "(function(){try{var p=new URLSearchParams(location.search||'').get('hl');if(p)return p;var sel=document.querySelector('footer select, select[aria-label*="Language" i], select[aria-label*="ভাষা"]');if(sel&&sel.value)return sel.value;return (document.documentElement&&document.documentElement.lang)||'';}catch(e){return '';}})();"
+                "(function(){try{var p=new URLSearchParams(location.search||'').get('hl');if(p)return p;var ss=document.querySelectorAll('select');for(var i=0;i<ss.length;i++){if(ss[i].options&&ss[i].options.length>=15&&ss[i].value)return ss[i].value;}return (document.documentElement&&document.documentElement.lang)||'';}catch(e){return '';}})();"
             ) { res ->
                 val detected = normalizeIgLangParam(res)
                 if (detected.isNotBlank()) {

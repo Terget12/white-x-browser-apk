@@ -1,4 +1,4 @@
-WHITE IG AUTOMATION — Android Browser-System App (Phone WXM-... License Edition)
+WHITE X Browser — Android Browser-System App (Phone WXM-... License Edition)
 Developer by SAFAYET KHONDOKAR
 ==========================================================================
 
