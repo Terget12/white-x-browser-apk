@@ -103,6 +103,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnModeManual: Button
     private lateinit var btnModeAuto: Button
     private lateinit var btnUploadMailTxt: Button
+    private lateinit var layoutAutoOtpControls: LinearLayout
+    private lateinit var swAutoNextAccount: SwitchCompat
+    private lateinit var swHumanAutoSkip: SwitchCompat
+    private lateinit var humanPromptOverlay: FrameLayout
+    private lateinit var tvHumanPromptMsg: TextView
+    private lateinit var btnHumanContinueNext: Button
+    private lateinit var btnHumanStop: Button
     private lateinit var tvQueueCount: TextView
     private lateinit var etAccountInput: EditText
     private lateinit var btnRunCookiesToggle: Button
@@ -142,6 +149,10 @@ class MainActivity : AppCompatActivity() {
     private var currentVaultKind = "saved"
     private var lastSavedText = ""
     private var lastFailedText = ""
+    private var isAutoWorkflowMode = false
+    private var autoNextAccount = false
+    private var autoSkipHuman = false
+    private var humanPromptRemaining = 0
     private var isDesktopUa = true
     private var isFirefoxProfile = true
     private var isBraveProfile = false
@@ -168,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         try {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val txt = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
+                etAccountInput.clearFocus()
                 suppressingUiSync = true
                 etAccountInput.setText(txt)
                 suppressingUiSync = false
@@ -262,6 +274,13 @@ class MainActivity : AppCompatActivity() {
         btnModeManual = findViewById(R.id.btnModeManual)
         btnModeAuto = findViewById(R.id.btnModeAuto)
         btnUploadMailTxt = findViewById(R.id.btnUploadMailTxt)
+        layoutAutoOtpControls = findViewById(R.id.layoutAutoOtpControls)
+        swAutoNextAccount = findViewById(R.id.swAutoNextAccount)
+        swHumanAutoSkip = findViewById(R.id.swHumanAutoSkip)
+        humanPromptOverlay = findViewById(R.id.humanPromptOverlay)
+        tvHumanPromptMsg = findViewById(R.id.tvHumanPromptMsg)
+        btnHumanContinueNext = findViewById(R.id.btnHumanContinueNext)
+        btnHumanStop = findViewById(R.id.btnHumanStop)
         tvQueueCount = findViewById(R.id.tvQueueCount)
         etAccountInput = findViewById(R.id.etAccountInput)
         btnRunCookiesToggle = findViewById(R.id.btnRunCookiesToggle)
@@ -323,6 +342,12 @@ class MainActivity : AppCompatActivity() {
         if (prefs.contains("wx-brave-profile")) isBraveProfile = prefs.getBoolean("wx-brave-profile", isBraveProfile)
         if (prefs.contains("wx-desktop-width-v2")) desktopWidthPx = prefs.getInt("wx-desktop-width-v2", desktopWidthPx).coerceIn(220, 2400)
         if (prefs.contains("wx-auto-clear-session")) swAutoClearSession.isChecked = prefs.getBoolean("wx-auto-clear-session", swAutoClearSession.isChecked)
+        if (prefs.contains("wx-workflow-mode")) isAutoWorkflowMode = prefs.getString("wx-workflow-mode", if (false) "auto" else "manual") == "auto"
+        if (prefs.contains("wx-auto-next-account")) autoNextAccount = prefs.getBoolean("wx-auto-next-account", false)
+        if (prefs.contains("wx-auto-skip-human")) autoSkipHuman = prefs.getBoolean("wx-auto-skip-human", false)
+        swAutoNextAccount.isChecked = autoNextAccount
+        swHumanAutoSkip.isChecked = autoSkipHuman
+        applyWorkflowModeUi(isAutoWorkflowMode)
         val savedCommonPw = prefs.getString("wx-common-password", "") ?: ""
         if (savedCommonPw.isNotEmpty()) etCustomPw.setText(savedCommonPw)
         swDesktopUa.isChecked = isDesktopUa
@@ -333,6 +358,21 @@ class MainActivity : AppCompatActivity() {
         val toolsId = LicenseManager.getOrCreateDeviceId(this)
         tvDeviceId.text = toolsId
         tvActiveToolsId.text = toolsId
+    }
+
+    private fun applyWorkflowModeUi(isAuto: Boolean) {
+        isAutoWorkflowMode = isAuto
+        btnModeManual.backgroundTintList = ColorStateList.valueOf(if (!isAuto) Color.parseColor("#0EA5E9") else Color.parseColor("#1E293B"))
+        btnModeAuto.backgroundTintList = ColorStateList.valueOf(if (isAuto) Color.parseColor("#0EA5E9") else Color.parseColor("#1E293B"))
+        btnUploadMailTxt.visibility = if (false || isAuto) View.VISIBLE else View.GONE
+        layoutAutoOtpControls.visibility = if (true && isAuto) View.VISIBLE else View.GONE
+        etAccountInput.hint = if (false) {
+            "+8801842747742\nuser@gmail.com"
+        } else if (isAuto) {
+            "email|password|refresh_token|client_id\n(Paste Hotmail list — 1 per line or tap .txt)"
+        } else {
+            "First name: ...\nLogin: ...\nPassword: ...\nEmail: ..."
+        }
     }
 
     private fun setupWelcomePopup() {
@@ -683,10 +723,16 @@ class MainActivity : AppCompatActivity() {
                 lastVerifyResult?.let { lr ->
                     evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.syncNativeLicense(" + JSONObject.quote(lr.toEngineSnapshotJson()) + ");")
                 }
-                val savedPw = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).getString("wx-common-password", "") ?: ""
+                val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
+                val savedPw = prefs.getString("wx-common-password", "") ?: ""
+                val initPatch = JSONObject()
+                    .put("workflowMode", if (isAutoWorkflowMode) "auto" else "manual")
+                    .put("autoNextAccount", autoNextAccount)
+                    .put("autoSkipHuman", autoSkipHuman)
                 if (savedPw.isNotEmpty()) {
-                    evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(JSONObject().put("commonPassword", savedPw).toString()) + ");")
+                    initPatch.put("commonPassword", savedPw)
                 }
+                evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.updateSettings(" + JSONObject.quote(initPatch.toString()) + ");")
             }, 120L)
         } catch (e: Exception) {
             toast("Engine load error: ${e.message}")
@@ -1054,10 +1100,47 @@ class MainActivity : AppCompatActivity() {
         tabBtnSaved.setOnClickListener { switchMenuTab("saved") }
 
         btnModeManual.setOnClickListener {
-            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('manual');")
+            if (!requireUnlocked()) return@setOnClickListener
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-workflow-mode", "manual").apply()
+            applyWorkflowModeUi(false)
+            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('manual');")
         }
         btnModeAuto.setOnClickListener {
-            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('auto');")
+            if (!requireUnlocked()) return@setOnClickListener
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-workflow-mode", "auto").apply()
+            applyWorkflowModeUi(true)
+            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('auto');")
+        }
+        swAutoNextAccount.setOnCheckedChangeListener { _, checked ->
+            autoNextAccount = checked
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putBoolean("wx-auto-next-account", checked).apply()
+            if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("autoNextAccount", checked))
+        }
+        swHumanAutoSkip.setOnCheckedChangeListener { _, checked ->
+            autoSkipHuman = checked
+            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putBoolean("wx-auto-skip-human", checked).apply()
+            if (!suppressingUiSync && isLicenseUnlocked) sendSettingsPatch(JSONObject().put("autoSkipHuman", checked))
+        }
+        btnHumanContinueNext.setOnClickListener {
+            humanPromptOverlay.visibility = View.GONE
+            if (!requireUnlocked()) return@setOnClickListener
+            if (humanPromptRemaining > 0) {
+                evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.resolveHumanPrompt(true);")
+                toast("Logging out & starting next mail...")
+            } else {
+                evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.resolveHumanPrompt(false);")
+                clearSessionCookiesPreservingLang {
+                    mainHandler.post {
+                        webView.loadUrl(appendLangToInstagramUrl("https://www.instagram.com/accounts/emailsignup/", activeIgLang))
+                    }
+                }
+                toast("Logged out — no more Hotmails left")
+            }
+        }
+        btnHumanStop.setOnClickListener {
+            humanPromptOverlay.visibility = View.GONE
+            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.resolveHumanPrompt(false);")
+            toast("Stopped on Human Verification")
         }
         btnUploadMailTxt.setOnClickListener {
             if (requireUnlocked()) pickMailFileLauncher.launch(arrayOf("text/plain", "*/*"))
@@ -1075,10 +1158,14 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnStartRun).setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
+            etAccountInput.clearFocus()
             val txt = etAccountInput.text.toString()
             val pwTxt = etCustomPw.text.toString()
             getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
                 .putString("wx-common-password", pwTxt)
+                .putString("wx-workflow-mode", if (isAutoWorkflowMode) "auto" else "manual")
+                .putBoolean("wx-auto-next-account", autoNextAccount)
+                .putBoolean("wx-auto-skip-human", autoSkipHuman)
                 .apply()
             val curUrl = webView.url ?: ""
             val cm = CookieManager.getInstance()
@@ -1090,8 +1177,14 @@ class MainActivity : AppCompatActivity() {
             val needCleanReload = swAutoClearSession.isChecked &&
                 !curUrl.contains("accountscenter.instagram.com") &&
                 (hasLoggedInSession || !isOnAuthRoute)
+            val runPatchJson = JSONObject()
+                .put("commonPassword", pwTxt)
+                .put("workflowMode", if (isAutoWorkflowMode) "auto" else "manual")
+                .put("autoNextAccount", autoNextAccount)
+                .put("autoSkipHuman", autoSkipHuman)
+                .toString()
             val startBridgeJs = "window.__wxAndroidBridge && (window.__wxAndroidBridge.updateSettings(" +
-                JSONObject.quote(JSONObject().put("commonPassword", pwTxt).toString()) +
+                JSONObject.quote(runPatchJson) +
                 "), window.__wxAndroidBridge.startRun(" + JSONObject.quote(txt) + "));"
             if (needCleanReload) {
                 captureCurrentPageLangFromWebView { lang ->
@@ -1120,7 +1213,13 @@ class MainActivity : AppCompatActivity() {
             toggleMenu(false)
         }
         findViewById<Button>(R.id.btnRunClear).setOnClickListener {
-            if (requireUnlocked()) evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearAll();")
+            if (!requireUnlocked()) return@setOnClickListener
+            etAccountInput.clearFocus()
+            suppressingUiSync = true
+            etAccountInput.setText("")
+            suppressingUiSync = false
+            tvQueueCount.visibility = View.GONE
+            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.clearAll();")
         }
         btnRunCookiesToggle.setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
@@ -1268,6 +1367,9 @@ class MainActivity : AppCompatActivity() {
     override fun onBackPressed() {
         if (!isLicenseUnlocked || licensePopupOverlay.visibility == View.VISIBLE) {
             if (isLicenseUnlocked) closeLicensePopup() else finish()
+        } else if (humanPromptOverlay.visibility == View.VISIBLE) {
+            humanPromptOverlay.visibility = View.GONE
+            evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.resolveHumanPrompt(false);")
         } else if (welcomePopupOverlay.visibility == View.VISIBLE) {
             welcomePopupOverlay.visibility = View.GONE
         } else if (menuOverlay.visibility == View.VISIBLE) {
@@ -1426,6 +1528,27 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun onHumanVerification(infoJson: String) {
+            mainHandler.post {
+                try {
+                    val info = JSONObject(infoJson)
+                    val email = info.optString("email", "")
+                    val rem = info.optInt("remainingCount", 0)
+                    humanPromptRemaining = rem
+                    val mailLabel = if (email.isNotBlank()) email else "this account"
+                    tvHumanPromptMsg.text = if (rem > 0) {
+                        "Human verification detected on $mailLabel.\n$rem Hotmail(s) remaining in queue. Logout and continue to the next account?"
+                    } else {
+                        "Human verification detected on $mailLabel.\nNo more Hotmails remaining in queue."
+                    }
+                    btnHumanContinueNext.text = if (rem > 0) "▶ Continue Next" else "Logout & Reset"
+                    menuOverlay.visibility = View.GONE
+                    humanPromptOverlay.visibility = View.VISIBLE
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
         fun onEngineState(snapshotJson: String) {
             mainHandler.post {
                 try {
@@ -1435,14 +1558,26 @@ class MainActivity : AppCompatActivity() {
 
                     val wf = s.optString("workflowMode", "manual")
                     val isAuto = wf == "auto"
-                    btnModeManual.backgroundTintList = ColorStateList.valueOf(if (!isAuto) Color.parseColor("#0EA5E9") else Color.parseColor("#1E293B"))
-                    btnModeAuto.backgroundTintList = ColorStateList.valueOf(if (isAuto) Color.parseColor("#0EA5E9") else Color.parseColor("#1E293B"))
+                    applyWorkflowModeUi(isAuto)
+                    getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+                        .putString("wx-workflow-mode", if (isAuto) "auto" else "manual")
+                        .apply()
+
+                    if (s.has("autoNextAccount")) {
+                        autoNextAccount = s.optBoolean("autoNextAccount", autoNextAccount)
+                        swAutoNextAccount.isChecked = autoNextAccount
+                    }
+                    if (s.has("autoSkipHuman")) {
+                        autoSkipHuman = s.optBoolean("autoSkipHuman", autoSkipHuman)
+                        swHumanAutoSkip.isChecked = autoSkipHuman
+                    }
+
                     val qc = s.optInt("queueCount", 0)
                     tvQueueCount.visibility = if (isAuto && qc > 0) View.VISIBLE else View.GONE
                     tvQueueCount.text = "Queued Mails: $qc"
 
                     val incomingList = s.optString("listText", "")
-                    if (!etAccountInput.hasFocus() && etAccountInput.text.toString() != incomingList) {
+                    if ((!etAccountInput.hasFocus() || incomingList.isEmpty()) && etAccountInput.text.toString() != incomingList) {
                         etAccountInput.setText(incomingList)
                     }
 

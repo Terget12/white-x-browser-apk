@@ -345,6 +345,8 @@ function wxDefaultSettings(defaultDob) {
     workflowMode: 'manual',
     logoutMode: 'auto_logout',
     autoTotp: true,
+    autoNextAccount: false,
+    autoSkipHuman: false,
     saveAccounts: true,
     saveEmail: true,
     save2fa: true,
@@ -888,8 +890,11 @@ function wxDownloadTxtFile(filename, lines) {
     lastTotpFillAt: 0,
     savedCurrent: false,
     pendingNextAfterLogout: false,
+    pendingHumanPrompt: null,
     activeAccountSig: ''
   };
+  var lastHumanChallengeHandledAt = 0;
+  var lastPostLogoutRedirectAt = 0;
   var DIRECT_LOGOUT_URL = 'https://www.instagram.com/accounts/logout/';
   var panelSize = { width: 320, scale: 1, taHeight: 92 };
   var activeTab = 'run';
@@ -964,6 +969,7 @@ function wxDownloadTxtFile(filename, lines) {
         twofaDone: !!autoSession.twofaDone,
         savedCurrent: !!autoSession.savedCurrent,
         pendingNextAfterLogout: !!autoSession.pendingNextAfterLogout,
+        pendingHumanPrompt: autoSession.pendingHumanPrompt || null,
         activeAccountSig: autoSession.activeAccountSig || ''
       }));
     } catch (e) {}
@@ -1142,9 +1148,11 @@ function wxDownloadTxtFile(filename, lines) {
       var listEl = panel.querySelector('#igaf-list');
       if (listEl) {
         listEl.placeholder = isAuto
-          ? 'email|pass|refresh_token|client_id\n(1 mail per line or upload .txt)'
+          ? 'email|password|refresh_token|client_id\n(Paste Hotmail list — 1 per line or upload .txt)'
           : 'First name: ...\nLogin: ...\nPassword: ...\nEmail: ...';
       }
+      var autoCtrlBox = panel.querySelector('#wx-auto-controls');
+      if (autoCtrlBox) autoCtrlBox.style.display = isAuto ? 'block' : 'none';
       var uploadMailBtn = panel.querySelector('#wx-upload-mail');
       if (uploadMailBtn) uploadMailBtn.style.display = isAuto ? 'inline-flex' : 'none';
       var qBadge = panel.querySelector('#wx-queue-badge');
@@ -1169,6 +1177,8 @@ function wxDownloadTxtFile(filename, lines) {
         loBtns[i].style.borderColor = act ? '#22c55e' : '#334155';
       }
       var mapToggle = [
+        ['#wx-tog-autonext', !!extSettings.autoNextAccount],
+        ['#wx-tog-humanskip', !!extSettings.autoSkipHuman],
         ['#wx-tog-totp', !!extSettings.autoTotp],
         ['#wx-tog-save', !!extSettings.saveAccounts],
         ['#wx-tog-em', !!extSettings.saveEmail],
@@ -1208,7 +1218,30 @@ function wxDownloadTxtFile(filename, lines) {
       if (dobEl && document.activeElement !== dobEl && extSettings.dob) dobEl.value = extSettings.dob;
       var pwPoolBadge = panel.querySelector('#wx-pw-pool-count');
       if (pwPoolBadge) pwPoolBadge.textContent = passPool.length > 0 ? ('(' + passPool.length + ')') : '';
+      renderHumanPromptUI();
       notifyAndroidHostState();
+    } catch (e) {}
+  }
+
+  function renderHumanPromptUI() {
+    try {
+      if (!panel) return;
+      var box = panel.querySelector('#wx-human-prompt');
+      if (!box) return;
+      var prompt = autoSession.pendingHumanPrompt;
+      if (!prompt || isWxAndroidAppHost()) {
+        box.style.display = 'none';
+        return;
+      }
+      var msgEl = panel.querySelector('#wx-human-prompt-msg');
+      var contBtn = panel.querySelector('#wx-human-continue');
+      var rem = Number(prompt.remainingCount) || 0;
+      if (msgEl) {
+        msgEl.textContent = 'Human Verification on ' + (prompt.email || 'current account') + '. ' +
+          (rem > 0 ? (rem + ' Hotmail(s) left. Logout & continue next?') : 'No more Hotmails left in queue.');
+      }
+      if (contBtn) contBtn.style.display = rem > 0 ? 'inline-flex' : 'none';
+      box.style.display = 'block';
     } catch (e) {}
   }
 
@@ -1306,22 +1339,40 @@ function wxDownloadTxtFile(filename, lines) {
     return false;
   }
 
-  function scheduleAutoNextQueueItem(reason, deferAfterLogout) {
-    if (!autoSession.active) return false;
-    var nextIdx = (autoSession.index || 0) + 1;
-    if (!Array.isArray(autoSession.queue) || nextIdx >= autoSession.queue.length) {
-      autoSession.active = false;
-      autoSession.currentMail = null;
-      autoSession.currentAcct = null;
-      autoSession.pendingNextAfterLogout = false;
-      autoSession.activeAccountSig = '';
-      runtimeState.activeAccountSig = '';
-      persistAutoSession();
-      syncSettingsUI();
-      updatePanelUI('Auto Queue finished (' + savedVault.length + ' saved, ' + failedVault.length + ' failed)');
-      return false;
+  function consumeCurrentAutoMailFromQueue() {
+    var list = Array.isArray(autoSession.queue) ? autoSession.queue.slice() : [];
+    var curIdx = Number(autoSession.index) || 0;
+    if (list.length > 0) {
+      if (curIdx >= 0 && curIdx < list.length) {
+        list.splice(curIdx, 1);
+      } else {
+        list.shift();
+      }
     }
-    autoSession.index = nextIdx;
+    autoSession.queue = list;
+    autoSession.index = 0;
+    var remainingText = list
+      .map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; })
+      .filter(Boolean)
+      .join('\n');
+    hydratedListText = remainingText;
+    if (textarea) textarea.value = remainingText;
+    saveListText(remainingText);
+    return { remaining: list, remainingText: remainingText };
+  }
+
+  function scheduleAutoNextQueueItem(reason, deferAfterLogout, alreadyConsumed) {
+    if (!autoSession.active) return false;
+    var res = alreadyConsumed
+      ? {
+          remaining: Array.isArray(autoSession.queue) ? autoSession.queue : [],
+          remainingText: (Array.isArray(autoSession.queue) ? autoSession.queue : [])
+            .map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; })
+            .filter(Boolean)
+            .join('\n')
+        }
+      : consumeCurrentAutoMailFromQueue();
+    var remaining = res.remaining;
     autoSession.currentMail = null;
     autoSession.currentAcct = null;
     autoSession.twofaKey = '';
@@ -1330,12 +1381,33 @@ function wxDownloadTxtFile(filename, lines) {
     autoSession.savedCurrent = false;
     autoSession.baselineSigs = {};
     autoSession.usedCodes = {};
+    autoSession.pendingHumanPrompt = null;
     autoSession.activeAccountSig = '';
     runtimeState.activeAccountSig = '';
+
+    if (!remaining.length) {
+      autoSession.active = false;
+      autoSession.pendingNextAfterLogout = false;
+      persistAutoSession();
+      syncSettingsUI();
+      updatePanelUI('Auto Queue finished (' + savedVault.length + ' saved, ' + failedVault.length + ' failed)');
+      return false;
+    }
+
+    if (!extSettings.autoNextAccount) {
+      autoSession.active = false;
+      autoSession.pendingNextAfterLogout = false;
+      persistAutoSession();
+      syncSettingsUI();
+      updatePanelUI('Account done — Auto Next OFF (' + remaining.length + ' mail(s) left). Tap Start for next.');
+      return false;
+    }
+
+    autoSession.index = 0;
     autoSession.pendingNextAfterLogout = !!deferAfterLogout;
     persistAutoSession();
     syncSettingsUI();
-    updatePanelUI('Auto Queue: Next mail ' + (nextIdx + 1) + '/' + autoSession.queue.length + '...');
+    updatePanelUI('Auto Next ON: ' + remaining.length + ' mail(s) left — starting next...');
     if (deferAfterLogout) return true;
     if (autoNextTimer) clearTimeout(autoNextTimer);
     autoNextTimer = setTimeout(function () {
@@ -1344,8 +1416,61 @@ function wxDownloadTxtFile(filename, lines) {
         window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
         return;
       }
-      startAutoMailItemAt(autoSession.index, true);
+      startAutoMailItemAt(0, true);
     }, 1800);
+    return true;
+  }
+
+  async function resolveHumanVerificationPrompt(shouldContinue) {
+    autoSession.pendingHumanPrompt = null;
+    lastHumanChallengeHandledAt = Date.now();
+    renderHumanPromptUI();
+    if (!shouldContinue) {
+      autoSession.active = false;
+      autoSession.pendingNextAfterLogout = false;
+      persistAutoSession();
+      syncSettingsUI();
+      updatePanelUI('Stopped on Human Verification — tap Start when ready.');
+      return false;
+    }
+    var rawText = textarea ? textarea.value : String(hydratedListText || '');
+    var q = wxParseMailQueue(rawText);
+    if (!q.length && Array.isArray(autoSession.queue) && autoSession.queue.length) {
+      q = autoSession.queue.slice();
+    }
+    if (!q.length) {
+      autoSession.active = false;
+      autoSession.pendingNextAfterLogout = false;
+      persistAutoSession();
+      syncSettingsUI();
+      updatePanelUI('No remaining Hotmails left — logging out...');
+      await clearAndResetAll('No remaining Hotmails — logging out...');
+      window.location.href = DIRECT_LOGOUT_URL;
+      return false;
+    }
+    autoSession.active = true;
+    autoSession.queue = q;
+    autoSession.index = 0;
+    autoSession.currentMail = null;
+    autoSession.currentAcct = null;
+    autoSession.twofaKey = '';
+    autoSession.lastCookies = '';
+    autoSession.twofaDone = false;
+    autoSession.savedCurrent = false;
+    autoSession.baselineSigs = {};
+    autoSession.usedCodes = {};
+    autoSession.pendingNextAfterLogout = true;
+    autoSession.activeAccountSig = '';
+    runtimeState.running = false;
+    runtimeState.phase = PHASES.IDLE;
+    runtimeState.activeAccountSig = '';
+    runtimeState.statusLabel = 'Continuing to next Hotmail (' + q.length + ' left) — logging out...';
+    var nextListText = q.map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; }).filter(Boolean).join('\n');
+    if (textarea) textarea.value = nextListText;
+    await flushClearedStateToStorageAsync(JSON.stringify(runtimeState), nextListText);
+    syncSettingsUI();
+    updatePanelUI(runtimeState.statusLabel);
+    window.location.href = DIRECT_LOGOUT_URL;
     return true;
   }
 
@@ -1366,19 +1491,16 @@ function wxDownloadTxtFile(filename, lines) {
     autoSession.twofaDone = false;
     autoSession.savedCurrent = false;
     autoSession.usedCodes = {};
+    autoSession.pendingNextAfterLogout = false;
+    autoSession.pendingHumanPrompt = null;
     autoSession.activeAccountSig = itemSig;
     runtimeState.activeAccountSig = itemSig;
-    setStatusLabel('Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Snapshotting inbox...');
-    autoSession.baselineSigs = await snapshotInboxBaseline(mail);
-    persistAutoSession();
-    syncSettingsUI();
     runToken++;
     manualStopAt = 0;
     var myToken = runToken;
     clearLastCapturedCookies();
     clearCookie(LOGOUT_ARM_COOKIE);
     initialUrlLogoutFlag = false;
-    await resetBgWorkflowFlags();
     runtimeState.logoutArmed = false;
     runtimeState.logoutArmedAt = 0;
     runtimeState.step2Submitted = false;
@@ -1393,6 +1515,17 @@ function wxDownloadTxtFile(filename, lines) {
     runtimeState.signupSubmitted = false;
     runtimeState.lastSignupFillAt = 0;
     runtimeState.lastSignupRedirectAt = 0;
+    // Persist active autoSession + running state IMMEDIATELY BEFORE async inbox fetch so page reloads never drop state
+    setPhase(PHASES.SIGNUP_AND_2FA, true, 'Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Preparing ' + mail.email + '...');
+    persistAutoSession();
+    syncSettingsUI();
+    await resetBgWorkflowFlags();
+    if (!isActiveRun(myToken)) return;
+    setStatusLabel('Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Snapshotting inbox...');
+    autoSession.baselineSigs = await snapshotInboxBaseline(mail);
+    if (!isActiveRun(myToken)) return;
+    persistAutoSession();
+    syncSettingsUI();
     if (!isActualSignupFormPage()) {
       runtimeState.lastSignupRedirectAt = Date.now();
       setPhase(PHASES.SIGNUP_AND_2FA, true, 'Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Opening Instagram Signup page...');
@@ -2883,6 +3016,7 @@ function wxDownloadTxtFile(filename, lines) {
         twofaDone: !!autoSession.twofaDone,
         savedCurrent: !!autoSession.savedCurrent,
         pendingNextAfterLogout: !!autoSession.pendingNextAfterLogout,
+        pendingHumanPrompt: autoSession.pendingHumanPrompt || null,
         activeAccountSig: autoSession.activeAccountSig || ''
       });
     } catch (e) {}
@@ -2973,6 +3107,8 @@ function wxDownloadTxtFile(filename, lines) {
       activeAccountSig: ''
     };
     autoSession.active = false;
+    autoSession.queue = [];
+    autoSession.index = 0;
     autoSession.currentMail = null;
     autoSession.currentAcct = null;
     autoSession.twofaKey = '';
@@ -2980,6 +3116,7 @@ function wxDownloadTxtFile(filename, lines) {
     autoSession.twofaDone = false;
     autoSession.savedCurrent = false;
     autoSession.pendingNextAfterLogout = false;
+    autoSession.pendingHumanPrompt = null;
     autoSession.activeAccountSig = '';
     initialUrlLogoutFlag = false;
     clearLastCapturedCookies();
@@ -2991,12 +3128,13 @@ function wxDownloadTxtFile(filename, lines) {
     if (cookieOut) cookieOut.value = '';
     var cookieWrap = document.getElementById('igaf-cookie-wrap');
     if (cookieWrap) cookieWrap.style.display = 'none';
+    renderHumanPromptUI();
     updatePanelUI(finalLabel);
     log('Cleared and reset completely to IDLE.');
     return flushClearedStateToStorageAsync(JSON.stringify(runtimeState), '');
   }
 
-  function completeWorkflowAndReset(customStatus, skipAutoNext) {
+  function completeWorkflowAndReset(customStatus, skipAutoNext, alreadyConsumed) {
     runToken++;
     stopSignal++;
     manualStopAt = Date.now();
@@ -3043,20 +3181,34 @@ function wxDownloadTxtFile(filename, lines) {
       activeAccountSig: ''
     };
     autoSession.activeAccountSig = '';
+    autoSession.pendingHumanPrompt = null;
     initialUrlLogoutFlag = false;
     var nextListText = '';
-    if (autoSession.active && !skipAutoNext) {
-      var hasMore = scheduleAutoNextQueueItem('completed', true);
-      if (hasMore && Array.isArray(autoSession.queue)) {
-        nextListText = autoSession.queue
-          .slice(autoSession.index || 0)
-          .map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; })
-          .filter(Boolean)
-          .join('\n');
+    if (autoSession.active) {
+      if (!skipAutoNext) {
+        scheduleAutoNextQueueItem('completed', true, !!alreadyConsumed);
       } else {
-        nextListText = '';
+        if (!alreadyConsumed) consumeCurrentAutoMailFromQueue();
+        autoSession.active = false;
+        autoSession.pendingNextAfterLogout = false;
+        autoSession.currentMail = null;
+        autoSession.currentAcct = null;
       }
+      nextListText = Array.isArray(autoSession.queue)
+        ? autoSession.queue
+            .map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; })
+            .filter(Boolean)
+            .join('\n')
+        : '';
       if (textarea) textarea.value = nextListText;
+      if (!autoSession.pendingNextAfterLogout) {
+        var remainingLen = Array.isArray(autoSession.queue) ? autoSession.queue.length : 0;
+        var stopMsg = remainingLen > 0
+          ? (customStatus || ('Account complete — Auto Next OFF (' + remainingLen + ' mail(s) left). Tap Start for next.'))
+          : finalLabel;
+        runtimeState.statusLabel = stopMsg;
+        updatePanelUI(stopMsg);
+      }
     } else {
       autoSession.active = false;
       autoSession.pendingNextAfterLogout = false;
@@ -4346,6 +4498,7 @@ function wxDownloadTxtFile(filename, lines) {
       } else if (f.form && f.form.requestSubmit) {
         try { f.form.requestSubmit(); } catch (e) {}
       }
+      if (!isActiveRun(token) || isHumanChallengePage()) return;
       setStatusLabel('Step 2: Waiting for 6-digit code...');
     } finally {
       fillingSignupNow = false;
@@ -5284,7 +5437,11 @@ function wxDownloadTxtFile(filename, lines) {
       syncLicenseUI();
       return;
     }
-    if (!runtimeState.running || stepTickBusy || fillingSignupNow) return;
+    if (!runtimeState.running || stepTickBusy) return;
+    if (fillingSignupNow) {
+      if (!(isMainInstagramHost() && isHumanChallengePage())) return;
+      fillingSignupNow = false;
+    }
     stepTickBusy = true;
     var myToken = runToken;
     var myStopSig = stopSignal;
@@ -5298,18 +5455,75 @@ function wxDownloadTxtFile(filename, lines) {
       if (isMainInstagramHost()) {
         var main = detectMainInstagramScreen();
 
-        // HUMAN-VERIFICATION SCREEN -> Immediate Direct Link Logout (https://www.instagram.com/accounts/logout/) + Clear/Reset!
+        // HUMAN-VERIFICATION SCREEN -> Respect Auto Next + Human Auto-Skip switches!
         if (main.screen === 'HUMAN_CHALLENGE_DIRECT_LOGOUT') {
+          if (now - lastHumanChallengeHandledAt < 3000) return;
+          lastHumanChallengeHandledAt = now;
           var wasAuto = !!autoSession.active;
           if (wasAuto) {
+            var failedEmail = (autoSession.currentMail && autoSession.currentMail.email)
+              ? String(autoSession.currentMail.email)
+              : ((autoSession.currentAcct && autoSession.currentAcct.email) ? String(autoSession.currentAcct.email) : '');
             recordCurrentMailToFailed('Human verification');
-            await completeWorkflowAndReset('Human check — logging out via link...');
+            var consumed = consumeCurrentAutoMailFromQueue();
+            var remCount = consumed.remaining.length;
+            var allowAutoSkipNext = !!extSettings.autoNextAccount && !!extSettings.autoSkipHuman;
+            if (allowAutoSkipNext) {
+              if (remCount > 0) {
+                await completeWorkflowAndReset('Human check — Auto-Skipping to next mail (' + remCount + ' left)...', false, true);
+              } else {
+                await completeWorkflowAndReset('Human check — queue finished, logging out...', true, true);
+              }
+              log('Human challenge detected (Auto-Skip ON) -> navigating to ' + DIRECT_LOGOUT_URL);
+              window.location.href = DIRECT_LOGOUT_URL;
+              return;
+            }
+            if (!extSettings.autoNextAccount && extSettings.autoSkipHuman) {
+              await completeWorkflowAndReset('Human check — logged out (Auto Next OFF).', true, true);
+              log('Human challenge detected (Auto Next OFF, Human Auto-Skip ON) -> logging out and stopping.');
+              window.location.href = DIRECT_LOGOUT_URL;
+              return;
+            }
+            // Human Auto-Skip is OFF (or Auto Next is OFF) -> STOP & ask permission!
+            runToken++;
+            stopSignal++;
+            manualStopAt = Date.now();
+            fillingSignupNow = false;
+            if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
+            autoSession.active = false;
+            autoSession.pendingNextAfterLogout = false;
+            autoSession.currentMail = null;
+            autoSession.currentAcct = null;
+            autoSession.activeAccountSig = '';
+            autoSession.pendingHumanPrompt = {
+              email: failedEmail,
+              remainingCount: remCount,
+              autoNextAccount: !!extSettings.autoNextAccount,
+              autoSkipHuman: !!extSettings.autoSkipHuman
+            };
+            runtimeState.running = false;
+            runtimeState.phase = PHASES.STOPPED;
+            runtimeState.logoutArmed = false;
+            runtimeState.logoutArmedAt = 0;
+            runtimeState.activeAccountSig = '';
+            runtimeState.statusLabel = 'Human Verification detected — stopped (' + remCount + ' mail(s) left).';
+            await flushClearedStateToStorageAsync(JSON.stringify(runtimeState), consumed.remainingText);
+            syncSettingsUI();
+            renderHumanPromptUI();
+            updatePanelUI(runtimeState.statusLabel);
+            log('Human challenge detected -> paused for user permission (' + remCount + ' mail(s) left).');
+            try {
+              if (isWxAndroidAppHost() && typeof window.WXAndroid.onHumanVerification === 'function') {
+                window.WXAndroid.onHumanVerification(JSON.stringify(autoSession.pendingHumanPrompt));
+              }
+            } catch (e) {}
+            return;
           } else {
             await clearAndResetAll('Human check — logging out via link...');
+            log('Human challenge detected -> navigating directly to ' + DIRECT_LOGOUT_URL);
+            window.location.href = DIRECT_LOGOUT_URL;
+            return;
           }
-          log('Human challenge detected -> navigating directly to ' + DIRECT_LOGOUT_URL);
-          window.location.href = DIRECT_LOGOUT_URL;
-          return;
         }
 
         if (main.screen === 'DIRECT_LOGOUT_CONFIRM') {
@@ -5823,6 +6037,9 @@ function wxDownloadTxtFile(filename, lines) {
         workflowMode: String(extSettings.workflowMode || 'manual'),
         logoutMode: String(extSettings.logoutMode || 'auto_logout'),
         autoTotp: !!extSettings.autoTotp,
+        autoNextAccount: !!extSettings.autoNextAccount,
+        autoSkipHuman: !!extSettings.autoSkipHuman,
+        pendingHumanPrompt: autoSession.pendingHumanPrompt || null,
         saveAccounts: !!extSettings.saveAccounts,
         saveEmail: !!extSettings.saveEmail,
         save2fa: !!extSettings.save2fa,
@@ -5938,6 +6155,24 @@ function wxDownloadTxtFile(filename, lines) {
             '<span id="wx-queue-badge" style="display:none;font-size:10.5px;font-weight:700;padding:3px 6px;border-radius:5px;background:#1e293b;color:#38bdf8;"></span>' +
             '<button id="wx-upload-mail" type="button" title="Upload Mail List (.txt)" style="' + iconBtnStyle + 'display:none;padding:6px 8px;">' + WX_ICONS.upload + '<span>.txt</span></button>' +
             '<input id="wx-mail-file" type="file" accept=".txt,text/plain" style="display:none;" />' +
+          '</div>' +
+          '<div id="wx-auto-controls" style="display:none;margin-bottom:6px;padding:6px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:7px;">' +
+            '<div style="font-size:10px;font-weight:700;color:#38bdf8;margin-bottom:5px;">Hotmail List Format: email|password|refresh_token|client_id</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">' +
+              '<span style="font-size:11px;font-weight:700;color:#e2e8f0;">Auto Next Account</span>' +
+              '<button id="wx-tog-autonext" type="button" style="' + stateBtnStyle + 'padding:3px 9px;min-width:46px;font-size:10.5px;">OFF</button>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+              '<span style="font-size:11px;font-weight:700;color:#e2e8f0;">Human Auto-Skip</span>' +
+              '<button id="wx-tog-humanskip" type="button" style="' + stateBtnStyle + 'padding:3px 9px;min-width:46px;font-size:10.5px;">OFF</button>' +
+            '</div>' +
+          '</div>' +
+          '<div id="wx-human-prompt" style="display:none;margin-bottom:6px;padding:7px 8px;background:#451a03;border:1px solid #f59e0b;border-radius:7px;">' +
+            '<div id="wx-human-prompt-msg" style="font-size:11px;color:#fef3c7;line-height:1.35;margin-bottom:6px;"></div>' +
+            '<div style="display:flex;gap:5px;">' +
+              '<button id="wx-human-continue" type="button" style="' + iconBtnStyle + 'flex:1;background:#16a34a;border-color:#22c55e;color:#fff;padding:6px 6px;font-size:11px;">▶ Continue Next</button>' +
+              '<button id="wx-human-stop" type="button" style="' + iconBtnStyle + 'flex:1;background:#7f1d1d;border-color:#dc2626;color:#fecaca;padding:6px 6px;font-size:11px;">■ Stop</button>' +
+            '</div>' +
           '</div>' +
           '<textarea id="igaf-list" rows="4" style="width:100%;box-sizing:border-box;font-size:11.5px;font-family:monospace;padding:7px;border:1px solid #334155;border-radius:7px;background:#0f172a;color:#f8fafc;resize:vertical;" placeholder="First name: ...\nLogin: ...\nPassword: ...\nEmail: ..."></textarea>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;">' +
@@ -6167,6 +6402,14 @@ function wxDownloadTxtFile(filename, lines) {
         syncSettingsUI();
       };
     }
+    var togAutoNext = panel.querySelector('#wx-tog-autonext');
+    if (togAutoNext) togAutoNext.onclick = function () { extSettings.autoNextAccount = !extSettings.autoNextAccount; persistExtSettings(); syncSettingsUI(); };
+    var togHumanSkip = panel.querySelector('#wx-tog-humanskip');
+    if (togHumanSkip) togHumanSkip.onclick = function () { extSettings.autoSkipHuman = !extSettings.autoSkipHuman; persistExtSettings(); syncSettingsUI(); };
+    var btnHumanCont = panel.querySelector('#wx-human-continue');
+    if (btnHumanCont) btnHumanCont.onclick = function () { resolveHumanVerificationPrompt(true); };
+    var btnHumanStop = panel.querySelector('#wx-human-stop');
+    if (btnHumanStop) btnHumanStop.onclick = function () { resolveHumanVerificationPrompt(false); };
     panel.querySelector('#wx-tog-totp').onclick = function () { extSettings.autoTotp = !extSettings.autoTotp; persistExtSettings(); syncSettingsUI(); };
     panel.querySelector('#wx-tog-save').onclick = function () { extSettings.saveAccounts = !extSettings.saveAccounts; persistExtSettings(); syncSettingsUI(); };
     panel.querySelector('#wx-tog-em').onclick = function () { extSettings.saveEmail = !extSettings.saveEmail; persistExtSettings(); syncSettingsUI(); };
@@ -6862,13 +7105,16 @@ function wxDownloadTxtFile(filename, lines) {
     // Seamless Auto-Queue continuation after direct link logout finishes
     if (storageHydrated && licenseState.valid && autoSession.active && autoSession.pendingNextAfterLogout && !runtimeState.running && isMainInstagramHost()) {
       var pNow = location.pathname || '/';
-      if (!/^\/accounts\/logout/i.test(pNow) && !isHumanChallengePage() && (hasVisiblePasswordInput(document) || /^\/accounts\/(emailsignup|login|signup)/i.test(pNow))) {
-        autoSession.pendingNextAfterLogout = false;
-        persistAutoSession();
+      if (!/^\/accounts\/logout/i.test(pNow) && !isHumanChallengePage() && (isLoggedOutLandingOrLoginPage() || hasVisiblePasswordInput(document) || /^\/accounts\/(emailsignup|login|signup)/i.test(pNow))) {
         if (pNow.indexOf('/accounts/emailsignup') === -1) {
-          window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
+          if (Date.now() - lastPostLogoutRedirectAt > 2500) {
+            lastPostLogoutRedirectAt = Date.now();
+            window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
+          }
         } else {
-          startAutoMailItemAt(autoSession.index, true);
+          autoSession.pendingNextAfterLogout = false;
+          persistAutoSession();
+          startAutoMailItemAt(autoSession.index || 0, true);
         }
         return;
       }
@@ -6957,8 +7203,11 @@ function wxDownloadTxtFile(filename, lines) {
         updateSettings: function (patchJson) {
           try {
             var patch = typeof patchJson === 'string' ? JSON.parse(patchJson) : (patchJson || {});
+            if (patch.workflowMode === 'auto' || patch.workflowMode === 'manual') extSettings.workflowMode = patch.workflowMode;
             if (patch.logoutMode) extSettings.logoutMode = String(patch.logoutMode);
             if (typeof patch.autoTotp === 'boolean') extSettings.autoTotp = patch.autoTotp;
+            if (typeof patch.autoNextAccount === 'boolean') extSettings.autoNextAccount = patch.autoNextAccount;
+            if (typeof patch.autoSkipHuman === 'boolean') extSettings.autoSkipHuman = patch.autoSkipHuman;
             if (typeof patch.saveAccounts === 'boolean') extSettings.saveAccounts = patch.saveAccounts;
             if (typeof patch.saveEmail === 'boolean') extSettings.saveEmail = patch.saveEmail;
             if (typeof patch.save2fa === 'boolean') extSettings.save2fa = patch.save2fa;
@@ -6976,6 +7225,9 @@ function wxDownloadTxtFile(filename, lines) {
             syncSettingsUI();
             notifyAndroidHostState();
           } catch (e) {}
+        },
+        resolveHumanPrompt: function (shouldContinue) {
+          return resolveHumanVerificationPrompt(!!shouldContinue);
         },
         setPassPoolText: function (txt) {
           passPool = String(txt || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length >= 6; });

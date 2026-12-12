@@ -1,4 +1,4 @@
-name: Build WHITE X Browser Android APK
+name: Build WHITE IG AUTOMATION Android APK
 
 on:
   workflow_dispatch:
@@ -35,17 +35,17 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Upload WHITE X Browser APK
+      - name: Upload WHITE IG AUTOMATION APK
         uses: actions/upload-artifact@v4
         with:
-          name: WHITE-X-Browser-APK
+          name: WHITE-IG-AUTOMATION-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish Direct Download APK Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: WHITE X Browser APK (Latest)
+          name: WHITE IG AUTOMATION APK (Latest)
           make_latest: true
           files: app/build/outputs/apk/debug/app-debug.apk
         env:

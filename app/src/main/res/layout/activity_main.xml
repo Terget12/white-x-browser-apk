@@ -303,7 +303,7 @@
                         android:id="@+id/tvMenuTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="WHITE X Browser"
+                        android:text="WHITE IG AUTOMATION"
                         android:textColor="@color/wx_text"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
@@ -471,7 +471,7 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:padding="0dp"
-                        android:text="Tools"
+                        android:text="Settings"
                         android:textAllCaps="false"
                         android:textColor="@color/wx_text"
                         android:textSize="11sp"
@@ -574,7 +574,63 @@
                                     android:textAllCaps="false"
                                     android:textColor="#38BDF8"
                                     android:textSize="11sp"
+                                    android:visibility="gone"
                                     app:cornerRadius="14dp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/layoutAutoOtpControls"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/wx_card_bg"
+                                android:orientation="vertical"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="7dp"
+                                android:visibility="gone">
+
+                                <TextView
+                                    android:id="@+id/tvAutoOtpFormatHint"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Hotmail Format: email|password|refresh_token|client_id"
+                                    android:textColor="#38BDF8"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <androidx.appcompat.widget.SwitchCompat
+                                    android:id="@+id/swAutoNextAccount"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:checked="false"
+                                    android:text="Auto Next Account"
+                                    android:textColor="@color/wx_text"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="OFF = Stop after 1 account · ON = Auto logout &amp; continue"
+                                    android:textColor="@color/wx_muted"
+                                    android:textSize="9.5sp" />
+
+                                <androidx.appcompat.widget.SwitchCompat
+                                    android:id="@+id/swHumanAutoSkip"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:checked="false"
+                                    android:text="Human Auto-Skip"
+                                    android:textColor="@color/wx_text"
+                                    android:textSize="11.5sp" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="OFF = Stop &amp; ask permission on Human · ON = Auto logout &amp; try next"
+                                    android:textColor="@color/wx_muted"
+                                    android:textSize="9.5sp" />
                             </LinearLayout>
 
                             
@@ -1253,7 +1309,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Enter your WXM-... license key to unlock WHITE X Browser."
+                        android:text="Enter your WXM-... license key to unlock WHITE IG AUTOMATION."
                         android:textColor="@color/wx_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -1525,6 +1581,84 @@
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
                     android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="16dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Human Verification Permission Overlay -->
+    <FrameLayout
+        android:id="@+id/humanPromptOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#CC020617"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginHorizontal="24dp"
+            android:background="@drawable/wx_card_bg"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚠ Human Verification"
+                android:textColor="#FBBF24"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvHumanPromptMsg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="Human verification detected. Continue to next Hotmail?"
+                android:textColor="@color/wx_text"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnHumanStop"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:backgroundTint="#7F1D1D"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="■ Stop"
+                    android:textAllCaps="false"
+                    android:textColor="#FECACA"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="16dp" />
+
+                <Button
+                    android:id="@+id/btnHumanContinueNext"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1.35"
+                    android:backgroundTint="@color/wx_emerald"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="▶ Continue Next"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     app:cornerRadius="16dp" />
             </LinearLayout>
