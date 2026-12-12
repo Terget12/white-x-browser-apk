@@ -216,6 +216,8 @@
   var LICENSE_COOKIE_KEY = 'igaf_v3_lic';
   var LOGOUT_ARM_COOKIE = 'igaf_v3_arm';
   var LIST_KEY = 'igaf-list';
+  var LIST_KEY_MANUAL = 'igaf-list-manual';
+  var LIST_KEY_AUTO = 'igaf-list-auto';
   var STATE_KEY = 'igaf-v3-state';
   var MIN_KEY = 'igaf-minimized';
   var LAST_COOKIES_KEY = 'igaf-last-cookies';
@@ -226,6 +228,9 @@
   var platformLockBlocked = false;
   var platformBlockedReason = '';
   var hydratedListText = null;
+  var manualListText = '';
+  var autoListText = '';
+  var startingAutoNextLock = false;
   var LOGO_URI = "data:image/jpeg;base64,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";
 
   // Only 2 high-level phases are needed — individual screens (Steps 2-12) are
@@ -257,6 +262,7 @@
     cookiesCopiedBeforeLogout: false,
     statusLabel: 'Idle — Enter account info & click Run',
     updatedAt: 0,
+    signupStartedAt: 0,
     lastSignupCode: '',
     lastSignupClickAt: 0,
     lastStep3RedirectAt: 0,
@@ -1339,6 +1345,54 @@ function wxDownloadTxtFile(filename, lines) {
     return false;
   }
 
+  function getActiveListKey(mode) {
+    return (mode || extSettings.workflowMode) === 'auto' ? LIST_KEY_AUTO : LIST_KEY_MANUAL;
+  }
+
+  function getBufferedListText(mode) {
+    return (mode || extSettings.workflowMode) === 'auto' ? String(autoListText || '') : String(manualListText || '');
+  }
+
+  function saveListTextForMode(mode, val) {
+    var targetMode = mode === 'auto' ? 'auto' : 'manual';
+    var cleanVal = String(val || '');
+    var k = getActiveListKey(targetMode);
+    if (targetMode === 'auto') autoListText = cleanVal;
+    else manualListText = cleanVal;
+    if ((extSettings.workflowMode || 'manual') === targetMode) {
+      hydratedListText = cleanVal;
+    }
+    try {
+      if (cleanVal) localStorage.setItem(k, cleanVal);
+      else localStorage.removeItem(k);
+    } catch (e) {}
+    try { if (typeof GM_setValue === 'function') GM_setValue(k, cleanVal); } catch (e) {}
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        var obj = {};
+        obj[k] = cleanVal;
+        chrome.storage.local.set(obj);
+      }
+    } catch (e) {}
+  }
+
+  function switchWorkflowMode(nextMode) {
+    var targetMode = nextMode === 'auto' ? 'auto' : 'manual';
+    var prevMode = extSettings.workflowMode === 'auto' ? 'auto' : 'manual';
+    if (prevMode !== targetMode && textarea && !isWxAndroidAppHost()) {
+      saveListTextForMode(prevMode, String(textarea.value || ''));
+    }
+    extSettings.workflowMode = targetMode;
+    persistExtSettings();
+    var targetTxt = getBufferedListText(targetMode);
+    hydratedListText = targetTxt;
+    if (textarea && textarea.value !== targetTxt) {
+      textarea.value = targetTxt;
+    }
+    syncSettingsUI();
+    notifyAndroidHostState();
+  }
+
   function consumeCurrentAutoMailFromQueue() {
     var list = Array.isArray(autoSession.queue) ? autoSession.queue.slice() : [];
     var curIdx = Number(autoSession.index) || 0;
@@ -1355,9 +1409,8 @@ function wxDownloadTxtFile(filename, lines) {
       .map(function (it) { return it && it.raw_line ? String(it.raw_line) : ''; })
       .filter(Boolean)
       .join('\n');
-    hydratedListText = remainingText;
-    if (textarea) textarea.value = remainingText;
-    saveListText(remainingText);
+    saveListTextForMode('auto', remainingText);
+    if (textarea && extSettings.workflowMode === 'auto') textarea.value = remainingText;
     return { remaining: list, remainingText: remainingText };
   }
 
@@ -1495,6 +1548,7 @@ function wxDownloadTxtFile(filename, lines) {
     autoSession.pendingHumanPrompt = null;
     autoSession.activeAccountSig = itemSig;
     runtimeState.activeAccountSig = itemSig;
+    runtimeState.signupStartedAt = Date.now();
     runToken++;
     manualStopAt = 0;
     var myToken = runToken;
@@ -1517,8 +1571,10 @@ function wxDownloadTxtFile(filename, lines) {
     runtimeState.lastSignupRedirectAt = 0;
     // Persist active autoSession + running state IMMEDIATELY BEFORE async inbox fetch so page reloads never drop state
     setPhase(PHASES.SIGNUP_AND_2FA, true, 'Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Preparing ' + mail.email + '...');
+    startingAutoNextLock = false;
     persistAutoSession();
     syncSettingsUI();
+    updatePanelUI();
     await resetBgWorkflowFlags();
     if (!isActiveRun(myToken)) return;
     setStatusLabel('Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Snapshotting inbox...');
@@ -2725,7 +2781,7 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   function saveState() {
-    runtimeState.updatedAt = Date.now();
+    runtimeState.updatedAt = Math.max(Date.now(), (Number(runtimeState.updatedAt) || 0) + 1);
     var json = JSON.stringify(runtimeState);
     writeCookie(COOKIE_KEY, json, 3600);
     if (runtimeState.logoutArmed && runtimeState.phase === PHASES.LOGOUT_PHASE && runtimeState.running) {
@@ -2746,7 +2802,7 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   function saveStateAsync() {
-    runtimeState.updatedAt = Date.now();
+    runtimeState.updatedAt = Math.max(Date.now(), (Number(runtimeState.updatedAt) || 0) + 1);
     var json = JSON.stringify(runtimeState);
     writeCookie(COOKIE_KEY, json, 3600);
     if (runtimeState.logoutArmed && runtimeState.phase === PHASES.LOGOUT_PHASE && runtimeState.running) {
@@ -2827,7 +2883,12 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   function applyLogoutArmSignalsIfPresent(bgFlags) {
-    if (manualStopAt > 0) return;
+    var onAuthOrLogoutRoute = isMainInstagramHost() && /^\/accounts\/(emailsignup|signup|login|logout)/i.test(location.pathname || '/');
+    if (manualStopAt > 0 || onAuthOrLogoutRoute || (autoSession && autoSession.pendingNextAfterLogout)) {
+      clearCookie(LOGOUT_ARM_COOKIE);
+      initialUrlLogoutFlag = false;
+      return;
+    }
     var urlHasLogout = initialUrlLogoutFlag;
     try {
       if (
@@ -2844,11 +2905,11 @@ function wxDownloadTxtFile(filename, lines) {
         }
       }
     } catch (e) {}
-    var onAuthStartRoute = isMainInstagramHost() && /^\/accounts\/(emailsignup|signup|login)/i.test(location.pathname || '/');
-    if (bgFlags && typeof bgFlags === 'object' && !onAuthStartRoute) {
+    if (bgFlags && typeof bgFlags === 'object') {
       var freshBg = !bgFlags.updatedAt || (Date.now() - bgFlags.updatedAt) < 15 * 60 * 1000;
+      var bgAfterSignupStart = !runtimeState.signupStartedAt || !bgFlags.updatedAt || bgFlags.updatedAt >= (runtimeState.signupStartedAt - 1000);
       var bgNotOlderThanState = !runtimeState.updatedAt || !bgFlags.updatedAt || bgFlags.updatedAt >= (runtimeState.updatedAt - 1500);
-      if (freshBg && bgNotOlderThanState) {
+      if (freshBg && bgAfterSignupStart && bgNotOlderThanState) {
         if (bgFlags.step3Done) runtimeState.step3RedirectDone = true;
         if (bgFlags.authCodeSubmitted) runtimeState.authCodeSubmitted = true;
         if (bgFlags.step10Done) runtimeState.step10RedirectDone = true;
@@ -2863,7 +2924,16 @@ function wxDownloadTxtFile(filename, lines) {
       }
     }
     var cookieArmTs = readLogoutArmTs();
-    if (urlHasLogout || cookieArmTs > 0 || (isMainInstagramHost() && (runtimeState.authCodeSubmitted || runtimeState.step10RedirectDone) && runtimeState.running)) {
+    if (cookieArmTs > 0 && runtimeState.signupStartedAt && cookieArmTs < runtimeState.signupStartedAt) {
+      clearCookie(LOGOUT_ARM_COOKIE);
+      cookieArmTs = 0;
+    }
+    var stateExplicitlyArmed = !!(
+      runtimeState.running &&
+      runtimeState.phase === PHASES.LOGOUT_PHASE &&
+      (runtimeState.logoutArmed || runtimeState.step10RedirectDone)
+    );
+    if (urlHasLogout || cookieArmTs > 0 || stateExplicitlyArmed) {
       var ts = cookieArmTs || runtimeState.logoutArmedAt || Date.now();
       runtimeState.running = true;
       runtimeState.phase = PHASES.LOGOUT_PHASE;
@@ -2902,6 +2972,69 @@ function wxDownloadTxtFile(filename, lines) {
     applyLogoutArmSignalsIfPresent(null);
   }
 
+  function hydrateModeListBuffersFromStorageMap(res) {
+    var hasManualKey = res && typeof res[LIST_KEY_MANUAL] === 'string';
+    var hasAutoKey = res && typeof res[LIST_KEY_AUTO] === 'string';
+    var lsManual = '';
+    var lsAuto = '';
+    var lsLegacy = '';
+    try { lsManual = localStorage.getItem(LIST_KEY_MANUAL) || ''; } catch (e) {}
+    try { lsAuto = localStorage.getItem(LIST_KEY_AUTO) || ''; } catch (e) {}
+    try { lsLegacy = localStorage.getItem(LIST_KEY) || ''; } catch (e) {}
+    manualListText = hasManualKey ? String(res[LIST_KEY_MANUAL] || '') : lsManual;
+    autoListText = hasAutoKey ? String(res[LIST_KEY_AUTO] || '') : lsAuto;
+    if (!hasManualKey && !hasAutoKey && !manualListText && !autoListText) {
+      var legacyVal = (res && typeof res[LIST_KEY] === 'string' ? res[LIST_KEY] : lsLegacy) || '';
+      if (legacyVal) {
+        if (wxParseMailQueue(legacyVal).length > 0) autoListText = legacyVal;
+        else manualListText = legacyVal;
+      }
+    }
+    try {
+      if (manualListText) localStorage.setItem(LIST_KEY_MANUAL, manualListText);
+      else localStorage.removeItem(LIST_KEY_MANUAL);
+      if (autoListText) localStorage.setItem(LIST_KEY_AUTO, autoListText);
+      else localStorage.removeItem(LIST_KEY_AUTO);
+    } catch (e) {}
+    var activeVal = getBufferedListText(extSettings.workflowMode);
+    hydratedListText = activeVal;
+    if (textarea && textarea.value !== activeVal) {
+      textarea.value = activeVal;
+    }
+  }
+
+  function tryContinueAutoNextAfterLogout() {
+    if (!storageHydrated || !licenseState.valid || startingAutoNextLock) return false;
+    if (!autoSession.active || !autoSession.pendingNextAfterLogout || runtimeState.running) return false;
+    if (!isMainInstagramHost()) return false;
+    var pNow = location.pathname || '/';
+    if (/^\/accounts\/logout/i.test(pNow)) return false;
+    if (/^\/accounts\/(onetap|onboarding)|^\/nux/i.test(pNow)) return false;
+    if (isHumanChallengePage() || looksLikeLoggedInHome()) return false;
+    if (pNow.indexOf('/accounts/emailsignup') === -1) {
+      if (Date.now() - lastPostLogoutRedirectAt > 2200) {
+        lastPostLogoutRedirectAt = Date.now();
+        window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
+      }
+      return true;
+    }
+    if (!Array.isArray(autoSession.queue) || autoSession.queue.length === 0) {
+      autoSession.active = false;
+      autoSession.pendingNextAfterLogout = false;
+      persistAutoSession();
+      syncSettingsUI();
+      updatePanelUI('Auto Queue finished');
+      return false;
+    }
+    startingAutoNextLock = true;
+    autoSession.pendingNextAfterLogout = false;
+    persistAutoSession();
+    Promise.resolve(startAutoMailItemAt(autoSession.index || 0, true))
+      .catch(function () {})
+      .finally(function () { startingAutoNextLock = false; });
+    return true;
+  }
+
   function hydrateChromeStorage(cb) {
     function finishHydration(bgFlags) {
       applyLogoutArmSignalsIfPresent(bgFlags);
@@ -2910,9 +3043,10 @@ function wxDownloadTxtFile(filename, lines) {
       syncSettingsUI();
       syncVaultUI();
       if (cb) cb();
+      if (tryContinueAutoNextAfterLogout()) return;
       if (autoSession.active && !runtimeState.running && isMainInstagramHost() && location.pathname.indexOf('/accounts/emailsignup') !== -1 && !autoSession.currentAcct && autoSession.index < (autoSession.queue || []).length) {
         setTimeout(function () {
-          if (autoSession.active && !runtimeState.running && licenseState.valid) {
+          if (autoSession.active && !runtimeState.running && licenseState.valid && !startingAutoNextLock) {
             startAutoMailItemAt(autoSession.index, true);
           }
         }, 700);
@@ -2920,7 +3054,7 @@ function wxDownloadTxtFile(filename, lines) {
     }
     try {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get([STATE_KEY, LIST_KEY, LICENSE_CACHE_KEY, WX_EXT_SETTINGS_KEY, WX_EXT_SAVED_KEY, WX_EXT_FAILED_KEY, WX_EXT_SAVED_BACKUP_KEY, WX_EXT_FAILED_BACKUP_KEY, WX_EXT_PASS_POOL_KEY, WX_EXT_AUTO_STATE_KEY, WX_EXT_PANEL_SIZE_KEY], function (res) {
+        chrome.storage.local.get([STATE_KEY, LIST_KEY, LIST_KEY_MANUAL, LIST_KEY_AUTO, LICENSE_CACHE_KEY, WX_EXT_SETTINGS_KEY, WX_EXT_SAVED_KEY, WX_EXT_FAILED_KEY, WX_EXT_SAVED_BACKUP_KEY, WX_EXT_FAILED_BACKUP_KEY, WX_EXT_PASS_POOL_KEY, WX_EXT_AUTO_STATE_KEY, WX_EXT_PANEL_SIZE_KEY], function (res) {
           if (res) hydrateAdvancedStateFromMap(res);
           if (res && res[LICENSE_CACHE_KEY] && !licenseState.valid) {
             try {
@@ -2938,21 +3072,13 @@ function wxDownloadTxtFile(filename, lines) {
               }
             } catch (e) {}
           }
-          if (res && typeof res[LIST_KEY] === 'string') {
-            hydratedListText = res[LIST_KEY];
-            try {
-              if (res[LIST_KEY]) localStorage.setItem(LIST_KEY, res[LIST_KEY]);
-              else localStorage.removeItem(LIST_KEY);
-            } catch (e) {}
-            if (textarea) {
-              textarea.value = res[LIST_KEY];
-            }
-          }
+          hydrateModeListBuffersFromStorageMap(res);
           getBgWorkflowFlags().then(finishHydration);
         });
         return;
       }
     } catch (e) {}
+    hydrateModeListBuffersFromStorageMap(null);
     getBgWorkflowFlags().then(finishHydration);
   }
 
@@ -2980,6 +3106,7 @@ function wxDownloadTxtFile(filename, lines) {
     stopSignal++;
     manualStopAt = Date.now();
     fillingSignupNow = false;
+    startingAutoNextLock = false;
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     if (autoSession.active) {
       autoSession.active = false;
@@ -3000,7 +3127,12 @@ function wxDownloadTxtFile(filename, lines) {
     log(reason || 'Automation stopped by user.');
   }
 
-  function flushClearedStateToStorageAsync(stoppedStateJson, nextListText) {
+  function flushClearedStateToStorageAsync(stoppedStateJson, nextListText, targetMode) {
+    var modeToFlush = targetMode === 'auto' || targetMode === 'manual' ? targetMode : (extSettings.workflowMode === 'auto' ? 'auto' : 'manual');
+    var listKeyToFlush = getActiveListKey(modeToFlush);
+    var cleanList = String(nextListText || '');
+    if (modeToFlush === 'auto') autoListText = cleanList;
+    else manualListText = cleanList;
     var autoJson = '';
     try {
       autoJson = JSON.stringify({
@@ -3025,8 +3157,8 @@ function wxDownloadTxtFile(filename, lines) {
     clearCookie(LOGOUT_ARM_COOKIE);
     try { localStorage.setItem(STATE_KEY, stoppedStateJson); } catch (e) {}
     try {
-      if (nextListText) localStorage.setItem(LIST_KEY, nextListText);
-      else localStorage.removeItem(LIST_KEY);
+      if (cleanList) localStorage.setItem(listKeyToFlush, cleanList);
+      else localStorage.removeItem(listKeyToFlush);
     } catch (e) {}
     try {
       if (autoJson) localStorage.setItem(WX_EXT_AUTO_STATE_KEY, autoJson);
@@ -3034,11 +3166,13 @@ function wxDownloadTxtFile(filename, lines) {
     try {
       if (typeof GM_setValue === 'function') {
         GM_setValue(STATE_KEY, stoppedStateJson);
-        GM_setValue(LIST_KEY, String(nextListText || ''));
+        GM_setValue(listKeyToFlush, cleanList);
         if (autoJson) GM_setValue(WX_EXT_AUTO_STATE_KEY, autoJson);
       }
     } catch (e) {}
-    hydratedListText = String(nextListText || '');
+    if ((extSettings.workflowMode || 'manual') === modeToFlush) {
+      hydratedListText = cleanList;
+    }
     var bgResetP = resetBgWorkflowFlags();
     var storageP = new Promise(function (resolve) {
       try {
@@ -3047,7 +3181,7 @@ function wxDownloadTxtFile(filename, lines) {
           var timer = setTimeout(function () { if (!settled) { settled = true; resolve(); } }, 400);
           var payload = {};
           payload[STATE_KEY] = stoppedStateJson;
-          payload[LIST_KEY] = String(nextListText || '');
+          payload[listKeyToFlush] = cleanList;
           if (autoJson) payload[WX_EXT_AUTO_STATE_KEY] = autoJson;
           chrome.storage.local.set(payload, function () {
             if (!settled) { settled = true; clearTimeout(timer); resolve(); }
@@ -3065,6 +3199,7 @@ function wxDownloadTxtFile(filename, lines) {
     stopSignal++;
     manualStopAt = Date.now();
     fillingSignupNow = false;
+    startingAutoNextLock = false;
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     var finalLabel = customStatus || 'Idle — Enter account info & click Run';
     runtimeState = {
@@ -3079,7 +3214,8 @@ function wxDownloadTxtFile(filename, lines) {
       logoutWaitStartedAt: 0,
       cookiesCopiedBeforeLogout: false,
       statusLabel: finalLabel,
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), (Number(runtimeState.updatedAt) || 0) + 1),
+      signupStartedAt: 0,
       lastSignupCode: '',
       lastSignupClickAt: 0,
       lastStep3RedirectAt: 0,
@@ -3131,7 +3267,7 @@ function wxDownloadTxtFile(filename, lines) {
     renderHumanPromptUI();
     updatePanelUI(finalLabel);
     log('Cleared and reset completely to IDLE.');
-    return flushClearedStateToStorageAsync(JSON.stringify(runtimeState), '');
+    return flushClearedStateToStorageAsync(JSON.stringify(runtimeState), '', extSettings.workflowMode);
   }
 
   function completeWorkflowAndReset(customStatus, skipAutoNext, alreadyConsumed) {
@@ -3139,6 +3275,7 @@ function wxDownloadTxtFile(filename, lines) {
     stopSignal++;
     manualStopAt = Date.now();
     fillingSignupNow = false;
+    startingAutoNextLock = false;
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     var finalLabel = customStatus || 'Done — Account completed, cleared & stopped.';
     runtimeState = {
@@ -3153,7 +3290,8 @@ function wxDownloadTxtFile(filename, lines) {
       logoutWaitStartedAt: 0,
       cookiesCopiedBeforeLogout: false,
       statusLabel: finalLabel,
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), (Number(runtimeState.updatedAt) || 0) + 1),
+      signupStartedAt: 0,
       lastSignupCode: '',
       lastSignupClickAt: 0,
       lastStep3RedirectAt: 0,
@@ -3184,7 +3322,8 @@ function wxDownloadTxtFile(filename, lines) {
     autoSession.pendingHumanPrompt = null;
     initialUrlLogoutFlag = false;
     var nextListText = '';
-    if (autoSession.active) {
+    var wasAutoMode = !!autoSession.active;
+    if (wasAutoMode) {
       if (!skipAutoNext) {
         scheduleAutoNextQueueItem('completed', true, !!alreadyConsumed);
       } else {
@@ -3200,7 +3339,7 @@ function wxDownloadTxtFile(filename, lines) {
             .filter(Boolean)
             .join('\n')
         : '';
-      if (textarea) textarea.value = nextListText;
+      if (textarea && extSettings.workflowMode === 'auto') textarea.value = nextListText;
       if (!autoSession.pendingNextAfterLogout) {
         var remainingLen = Array.isArray(autoSession.queue) ? autoSession.queue.length : 0;
         var stopMsg = remainingLen > 0
@@ -3215,13 +3354,13 @@ function wxDownloadTxtFile(filename, lines) {
       autoSession.currentMail = null;
       autoSession.currentAcct = null;
       nextListText = '';
-      if (textarea) textarea.value = '';
+      if (textarea && extSettings.workflowMode !== 'auto') textarea.value = '';
       var summaryDone = document.getElementById('igaf-summary');
       if (summaryDone) summaryDone.textContent = '';
       updatePanelUI(finalLabel);
     }
     log('Workflow completed — cleared account details & reset to IDLE.');
-    return flushClearedStateToStorageAsync(JSON.stringify(runtimeState), nextListText);
+    return flushClearedStateToStorageAsync(JSON.stringify(runtimeState), nextListText, wasAutoMode ? 'auto' : 'manual');
   }
 
   async function triggerDirectLogout(reason, copyFirst) {
@@ -4800,7 +4939,7 @@ function wxDownloadTxtFile(filename, lines) {
 
   function isHumanChallengePage() {
     if (!isMainInstagramHost()) return false;
-    if (hasVisiblePasswordInput(document)) return false;
+    if (hasVisiblePasswordInput(document) || findVisibleCodeInput(document) || isCookieConsentScreen(document) || isActualSignupFormPage()) return false;
     var p = location.pathname || '/';
     if (/^\/(challenge|checkpoint|accounts\/suspended)(\/|$)/i.test(p)) return true;
     var txt = getPageTextWithoutPanel();
@@ -5120,9 +5259,11 @@ function wxDownloadTxtFile(filename, lines) {
     if (findVisibleCodeInput(document)) return false;
     if (isLoggedOutLandingOrLoginPage()) return false;
     if (/^\/accounts\/(onetap|onboarding)|^\/nux/i.test(p)) return true;
-    var hasNav = !!document.querySelector('nav, [role="navigation"], a[href="/"], a[href*="/explore/"], a[href*="/reels/"], a[href*="/direct/"], svg[aria-label]');
-    var hasFeedOrModal = !!document.querySelector('article, [role="dialog"], main');
-    return hasNav || (hasFeedOrModal && p === '/');
+    var hasLoggedInNav = !!document.querySelector('nav, [role="navigation"], a[href="/direct/inbox/"], a[href*="/explore/"], a[href*="/reels/"], a[href*="/accounts/edit/"]');
+    var hasAuthLinks = !!document.querySelector('a[href*="/accounts/emailsignup"], a[href*="/accounts/login"]');
+    if (hasAuthLinks && !hasLoggedInNav) return false;
+    var hasArticle = !!document.querySelector('article');
+    return hasLoggedInNav || (hasArticle && p === '/');
   }
 
   function findHamburgerMenuButton() {
@@ -5392,16 +5533,8 @@ function wxDownloadTxtFile(filename, lines) {
       return { screen: 'LOGIN_REDIRECT_TO_SIGNUP' };
     }
 
-    // 4) Final Logout runs if strictly armed by Screen 10.✓ OR after final 6-digit 2FA Auth code was submitted!
-    // Uses direct https://www.instagram.com/accounts/logout/ link so BOTH Phone & Desktop browsers log out cleanly!
-    if (isLogoutStrictlyArmed() || (runtimeState.running && (runtimeState.authCodeSubmitted || runtimeState.step10RedirectDone))) {
-      if (!runtimeState.logoutArmed || runtimeState.phase !== PHASES.LOGOUT_PHASE) {
-        runtimeState.phase = PHASES.LOGOUT_PHASE;
-        runtimeState.logoutArmed = true;
-        runtimeState.logoutArmedAt = runtimeState.logoutArmedAt || Date.now();
-        runtimeState.step10RedirectDone = true;
-        runtimeState.step3RedirectDone = true;
-      }
+    // 4) Final Logout runs ONLY when strictly armed by Screen 10.✓ (never during signup or from stale authCode flags!)
+    if (isLogoutStrictlyArmed() && !/^\/accounts\/(emailsignup|signup|login|logout)/i.test(p)) {
       return { screen: 'LOGOUT_DIRECT_LINK' };
     }
 
@@ -5507,7 +5640,7 @@ function wxDownloadTxtFile(filename, lines) {
             runtimeState.logoutArmedAt = 0;
             runtimeState.activeAccountSig = '';
             runtimeState.statusLabel = 'Human Verification detected — stopped (' + remCount + ' mail(s) left).';
-            await flushClearedStateToStorageAsync(JSON.stringify(runtimeState), consumed.remainingText);
+            await flushClearedStateToStorageAsync(JSON.stringify(runtimeState), consumed.remainingText, 'auto');
             syncSettingsUI();
             renderHumanPromptUI();
             updatePanelUI(runtimeState.statusLabel);
@@ -6048,6 +6181,8 @@ function wxDownloadTxtFile(filename, lines) {
         commonPassword: String(extSettings.commonPassword || ''),
         dob: String(extSettings.dob || CONFIG.DEFAULT_DOB),
         listText: listVal,
+        manualListText: String(manualListText || ''),
+        autoListText: String(autoListText || ''),
         queueCount: qCount,
         queueIndex: Number(autoSession.index) || 0,
         twofaKey: String(autoSession.twofaKey || ''),
@@ -6156,15 +6291,17 @@ function wxDownloadTxtFile(filename, lines) {
             '<button id="wx-upload-mail" type="button" title="Upload Mail List (.txt)" style="' + iconBtnStyle + 'display:none;padding:6px 8px;">' + WX_ICONS.upload + '<span>.txt</span></button>' +
             '<input id="wx-mail-file" type="file" accept=".txt,text/plain" style="display:none;" />' +
           '</div>' +
-          '<div id="wx-auto-controls" style="display:none;margin-bottom:6px;padding:6px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:7px;">' +
-            '<div style="font-size:10px;font-weight:700;color:#38bdf8;margin-bottom:5px;">Hotmail List Format: email|password|refresh_token|client_id</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">' +
-              '<span style="font-size:11px;font-weight:700;color:#e2e8f0;">Auto Next Account</span>' +
-              '<button id="wx-tog-autonext" type="button" style="' + stateBtnStyle + 'padding:3px 9px;min-width:46px;font-size:10.5px;">OFF</button>' +
-            '</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-              '<span style="font-size:11px;font-weight:700;color:#e2e8f0;">Human Auto-Skip</span>' +
-              '<button id="wx-tog-humanskip" type="button" style="' + stateBtnStyle + 'padding:3px 9px;min-width:46px;font-size:10.5px;">OFF</button>' +
+          '<div id="wx-auto-controls" style="display:none;margin-bottom:5px;padding:5px 7px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;">' +
+            '<div style="font-size:9.5px;font-weight:700;color:#38bdf8;margin-bottom:4px;">Hotmail: email|password|refresh_token|client_id</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 6px;background:#020617;border:1px solid #1e293b;border-radius:5px;">' +
+                '<span style="font-size:10px;font-weight:700;color:#e2e8f0;white-space:nowrap;">Auto Next</span>' +
+                '<button id="wx-tog-autonext" type="button" style="min-width:34px;padding:2px 6px;border-radius:4px;border:1px solid #ef4444;font-size:9.5px;font-weight:800;cursor:pointer;background:#dc2626;color:#ffffff;text-align:center;">OFF</button>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 6px;background:#020617;border:1px solid #1e293b;border-radius:5px;">' +
+                '<span style="font-size:10px;font-weight:700;color:#e2e8f0;white-space:nowrap;">Human Skip</span>' +
+                '<button id="wx-tog-humanskip" type="button" style="min-width:34px;padding:2px 6px;border-radius:4px;border:1px solid #ef4444;font-size:9.5px;font-weight:800;cursor:pointer;background:#dc2626;color:#ffffff;text-align:center;">OFF</button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           '<div id="wx-human-prompt" style="display:none;margin-bottom:6px;padding:7px 8px;background:#451a03;border:1px solid #f59e0b;border-radius:7px;">' +
@@ -6365,14 +6502,10 @@ function wxDownloadTxtFile(filename, lines) {
     };
 
     panel.querySelector('#wx-mode-manual').onclick = function () {
-      extSettings.workflowMode = 'manual';
-      persistExtSettings();
-      syncSettingsUI();
+      switchWorkflowMode('manual');
     };
     panel.querySelector('#wx-mode-auto').onclick = function () {
-      extSettings.workflowMode = 'auto';
-      persistExtSettings();
-      syncSettingsUI();
+      switchWorkflowMode('auto');
     };
 
     var mailFileInput = panel.querySelector('#wx-mail-file');
@@ -6386,7 +6519,8 @@ function wxDownloadTxtFile(filename, lines) {
         var reader = new FileReader();
         reader.onload = function () {
           var txt = String(reader.result || '');
-          if (textarea) { textarea.value = txt; saveListText(txt); }
+          saveListTextForMode('auto', txt);
+          if (textarea && extSettings.workflowMode === 'auto') { textarea.value = txt; }
           syncSettingsUI();
         };
         reader.readAsText(f);
@@ -6633,11 +6767,9 @@ function wxDownloadTxtFile(filename, lines) {
     };
 
     try {
+      hydratedListText = getBufferedListText(extSettings.workflowMode);
       if (hydratedListText !== null) {
         textarea.value = hydratedListText;
-      } else {
-        var saved = localStorage.getItem(LIST_KEY);
-        if (saved) textarea.value = saved;
       }
     } catch (e) {}
     textarea.addEventListener('input', function () {
@@ -6743,14 +6875,7 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   function saveListText(val) {
-    try { localStorage.setItem(LIST_KEY, val); } catch (e) {}
-    try {
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        var obj = {};
-        obj[LIST_KEY] = val;
-        chrome.storage.local.set(obj);
-      }
-    } catch (e) {}
+    saveListTextForMode(extSettings.workflowMode, val);
   }
 
   function computeAccountInputSig(rawText, mode) {
@@ -6798,6 +6923,7 @@ function wxDownloadTxtFile(filename, lines) {
     if (isSameAccountResume) {
       runToken++;
       manualStopAt = 0;
+      runtimeState.signupStartedAt = Date.now();
       var resumeToken = runToken;
       clearCookie(LOGOUT_ARM_COOKIE);
       initialUrlLogoutFlag = false;
@@ -6916,6 +7042,7 @@ function wxDownloadTxtFile(filename, lines) {
     initialUrlLogoutFlag = false;
     await resetBgWorkflowFlags();
     runtimeState.activeAccountSig = currentSig;
+    runtimeState.signupStartedAt = Date.now();
     runtimeState.logoutArmed = false;
     runtimeState.logoutArmedAt = 0;
     runtimeState.step2Submitted = false;
@@ -7016,15 +7143,28 @@ function wxDownloadTxtFile(filename, lines) {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener(function (changes, area) {
         if (area !== 'local' || !changes) return;
-        if (changes[LIST_KEY]) {
-          var nextList = typeof changes[LIST_KEY].newValue === 'string' ? changes[LIST_KEY].newValue : '';
-          hydratedListText = nextList;
+        if (changes[LIST_KEY_MANUAL]) {
+          var nextMan = typeof changes[LIST_KEY_MANUAL].newValue === 'string' ? changes[LIST_KEY_MANUAL].newValue : '';
+          manualListText = nextMan;
           try {
-            if (nextList) localStorage.setItem(LIST_KEY, nextList);
-            else localStorage.removeItem(LIST_KEY);
+            if (nextMan) localStorage.setItem(LIST_KEY_MANUAL, nextMan);
+            else localStorage.removeItem(LIST_KEY_MANUAL);
           } catch (e) {}
-          if (textarea && textarea.value !== nextList) {
-            textarea.value = nextList;
+          if (extSettings.workflowMode !== 'auto') {
+            hydratedListText = nextMan;
+            if (textarea && textarea.value !== nextMan) textarea.value = nextMan;
+          }
+        }
+        if (changes[LIST_KEY_AUTO]) {
+          var nextAuto = typeof changes[LIST_KEY_AUTO].newValue === 'string' ? changes[LIST_KEY_AUTO].newValue : '';
+          autoListText = nextAuto;
+          try {
+            if (nextAuto) localStorage.setItem(LIST_KEY_AUTO, nextAuto);
+            else localStorage.removeItem(LIST_KEY_AUTO);
+          } catch (e) {}
+          if (extSettings.workflowMode === 'auto') {
+            hydratedListText = nextAuto;
+            if (textarea && textarea.value !== nextAuto) textarea.value = nextAuto;
           }
         }
         if (!changes[STATE_KEY]) return;
@@ -7044,6 +7184,9 @@ function wxDownloadTxtFile(filename, lines) {
         try {
           var nextState = JSON.parse(nextRaw);
           if (nextState && nextState.running === false && (runtimeState.running || runtimeState.logoutArmed)) {
+            if (nextState.updatedAt && runtimeState.updatedAt && Number(nextState.updatedAt) < Number(runtimeState.updatedAt)) {
+              return;
+            }
             runToken++;
             stopSignal++;
             manualStopAt = Date.now();
@@ -7096,6 +7239,15 @@ function wxDownloadTxtFile(filename, lines) {
     // Auto-confirm /accounts/logout/ dialog if Instagram shows a Log out button on phone/desktop
     if (isMainInstagramHost() && /^\/accounts\/logout/i.test(location.pathname || '')) {
       var confirmBtn = findHumanLogoutConfirmButton() || findLogoutMenuItem();
+      if (!confirmBtn) {
+        var loBtns = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"]')).filter(function (el) {
+          if (!visibleFast(el)) return false;
+          var t = String(el.textContent || '').trim().toLowerCase();
+          if (!t || CANCEL_WORDS.indexOf(t) !== -1 || t.length > 36) return false;
+          return LOGOUT_WORDS.some(function (w) { return t === w || t.indexOf(w) !== -1; });
+        });
+        confirmBtn = loBtns.length ? loBtns[0] : null;
+      }
       if (confirmBtn && (Date.now() - lastDirectLogoutConfirmAt > 1800)) {
         lastDirectLogoutConfirmAt = Date.now();
         safeClickButton(confirmBtn, undefined, stopSignal);
@@ -7103,21 +7255,8 @@ function wxDownloadTxtFile(filename, lines) {
       return;
     }
     // Seamless Auto-Queue continuation after direct link logout finishes
-    if (storageHydrated && licenseState.valid && autoSession.active && autoSession.pendingNextAfterLogout && !runtimeState.running && isMainInstagramHost()) {
-      var pNow = location.pathname || '/';
-      if (!/^\/accounts\/logout/i.test(pNow) && !isHumanChallengePage() && (isLoggedOutLandingOrLoginPage() || hasVisiblePasswordInput(document) || /^\/accounts\/(emailsignup|login|signup)/i.test(pNow))) {
-        if (pNow.indexOf('/accounts/emailsignup') === -1) {
-          if (Date.now() - lastPostLogoutRedirectAt > 2500) {
-            lastPostLogoutRedirectAt = Date.now();
-            window.location.href = wxBuildInstagramUrlPreservingLang('https://www.instagram.com/accounts/emailsignup/');
-          }
-        } else {
-          autoSession.pendingNextAfterLogout = false;
-          persistAutoSession();
-          startAutoMailItemAt(autoSession.index || 0, true);
-        }
-        return;
-      }
+    if (tryContinueAutoNextAfterLogout()) {
+      return;
     }
     if (runtimeState.running && !checkPageLanguageSupportedOrWarn(true)) {
       return;
@@ -7195,15 +7334,13 @@ function wxDownloadTxtFile(filename, lines) {
           notifyAndroidHostState();
         },
         setWorkflowMode: function (mode) {
-          extSettings.workflowMode = mode === 'auto' ? 'auto' : 'manual';
-          persistExtSettings();
-          syncSettingsUI();
-          notifyAndroidHostState();
+          switchWorkflowMode(mode);
         },
         updateSettings: function (patchJson) {
           try {
             var patch = typeof patchJson === 'string' ? JSON.parse(patchJson) : (patchJson || {});
-            if (patch.workflowMode === 'auto' || patch.workflowMode === 'manual') extSettings.workflowMode = patch.workflowMode;
+            var modeChanged = (patch.workflowMode === 'auto' || patch.workflowMode === 'manual') && patch.workflowMode !== extSettings.workflowMode;
+            if (modeChanged) switchWorkflowMode(patch.workflowMode);
             if (patch.logoutMode) extSettings.logoutMode = String(patch.logoutMode);
             if (typeof patch.autoTotp === 'boolean') extSettings.autoTotp = patch.autoTotp;
             if (typeof patch.autoNextAccount === 'boolean') extSettings.autoNextAccount = patch.autoNextAccount;

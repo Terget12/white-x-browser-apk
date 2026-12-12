@@ -582,55 +582,56 @@
                                 android:id="@+id/layoutAutoOtpControls"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
+                                android:layout_marginTop="4dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:orientation="vertical"
-                                android:paddingHorizontal="10dp"
-                                android:paddingVertical="7dp"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="5dp"
                                 android:visibility="gone">
 
                                 <TextView
                                     android:id="@+id/tvAutoOtpFormatHint"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Hotmail Format: email|password|refresh_token|client_id"
+                                    android:text="Hotmail: email|password|refresh_token|client_id"
                                     android:textColor="#38BDF8"
-                                    android:textSize="10.5sp"
+                                    android:textSize="9.5sp"
                                     android:textStyle="bold" />
 
-                                <androidx.appcompat.widget.SwitchCompat
-                                    android:id="@+id/swAutoNextAccount"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
-                                    android:checked="false"
-                                    android:text="Auto Next Account"
-                                    android:textColor="@color/wx_text"
-                                    android:textSize="11.5sp" />
-
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="OFF = Stop after 1 account · ON = Auto logout &amp; continue"
-                                    android:textColor="@color/wx_muted"
-                                    android:textSize="9.5sp" />
-
-                                <androidx.appcompat.widget.SwitchCompat
-                                    android:id="@+id/swHumanAutoSkip"
+                                <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="3dp"
-                                    android:checked="false"
-                                    android:text="Human Auto-Skip"
-                                    android:textColor="@color/wx_text"
-                                    android:textSize="11.5sp" />
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
 
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="OFF = Stop &amp; ask permission on Human · ON = Auto logout &amp; try next"
-                                    android:textColor="@color/wx_muted"
-                                    android:textSize="9.5sp" />
+                                    <androidx.appcompat.widget.SwitchCompat
+                                        android:id="@+id/swAutoNextAccount"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginEnd="6dp"
+                                        android:layout_weight="1"
+                                        android:checked="false"
+                                        android:minHeight="0dp"
+                                        android:paddingVertical="1dp"
+                                        android:text="Auto Next"
+                                        android:textColor="@color/wx_text"
+                                        android:textSize="10sp"
+                                        app:switchPadding="4dp" />
+
+                                    <androidx.appcompat.widget.SwitchCompat
+                                        android:id="@+id/swHumanAutoSkip"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:checked="false"
+                                        android:minHeight="0dp"
+                                        android:paddingVertical="1dp"
+                                        android:text="Human Skip"
+                                        android:textColor="@color/wx_text"
+                                        android:textSize="10sp"
+                                        app:switchPadding="4dp" />
+                                </LinearLayout>
                             </LinearLayout>
 
                             
@@ -951,7 +952,8 @@
                                 android:checked="true"
                                 android:text="Firefox Browser Profile"
                                 android:textColor="@color/wx_text"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:visibility="gone" />
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/swBraveProfile"

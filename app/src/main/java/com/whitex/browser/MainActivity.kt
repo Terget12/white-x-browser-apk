@@ -149,6 +149,8 @@ class MainActivity : AppCompatActivity() {
     private var currentVaultKind = "saved"
     private var lastSavedText = ""
     private var lastFailedText = ""
+    private var manualListText = ""
+    private var autoListText = ""
     private var isAutoWorkflowMode = false
     private var autoNextAccount = false
     private var autoSkipHuman = false
@@ -179,6 +181,13 @@ class MainActivity : AppCompatActivity() {
         try {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val txt = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
+                if (isAutoWorkflowMode) {
+                    autoListText = txt
+                    getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-auto", txt).apply()
+                } else {
+                    manualListText = txt
+                    getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-manual", txt).apply()
+                }
                 etAccountInput.clearFocus()
                 suppressingUiSync = true
                 etAccountInput.setText(txt)
@@ -338,11 +347,18 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         isDesktopUa = true
-        if (prefs.contains("wx-firefox-ua")) isFirefoxProfile = prefs.getBoolean("wx-firefox-ua", isFirefoxProfile)
-        if (prefs.contains("wx-brave-profile")) isBraveProfile = prefs.getBoolean("wx-brave-profile", isBraveProfile)
+        if (false) {
+            if (prefs.contains("wx-firefox-ua")) isFirefoxProfile = prefs.getBoolean("wx-firefox-ua", isFirefoxProfile)
+            if (prefs.contains("wx-brave-profile")) isBraveProfile = prefs.getBoolean("wx-brave-profile", isBraveProfile)
+        } else {
+            isFirefoxProfile = true
+            isBraveProfile = false
+        }
         if (prefs.contains("wx-desktop-width-v2")) desktopWidthPx = prefs.getInt("wx-desktop-width-v2", desktopWidthPx).coerceIn(220, 2400)
         if (prefs.contains("wx-auto-clear-session")) swAutoClearSession.isChecked = prefs.getBoolean("wx-auto-clear-session", swAutoClearSession.isChecked)
         if (prefs.contains("wx-workflow-mode")) isAutoWorkflowMode = prefs.getString("wx-workflow-mode", if (false) "auto" else "manual") == "auto"
+        manualListText = prefs.getString("wx-list-manual", "") ?: ""
+        autoListText = prefs.getString("wx-list-auto", "") ?: ""
         if (prefs.contains("wx-auto-next-account")) autoNextAccount = prefs.getBoolean("wx-auto-next-account", false)
         if (prefs.contains("wx-auto-skip-human")) autoSkipHuman = prefs.getBoolean("wx-auto-skip-human", false)
         swAutoNextAccount.isChecked = autoNextAccount
@@ -372,6 +388,13 @@ class MainActivity : AppCompatActivity() {
             "email|password|refresh_token|client_id\n(Paste Hotmail list — 1 per line or tap .txt)"
         } else {
             "First name: ...\nLogin: ...\nPassword: ...\nEmail: ..."
+        }
+        val targetText = if (isAuto) autoListText else manualListText
+        if (etAccountInput.text.toString() != targetText) {
+            val prevSuppress = suppressingUiSync
+            suppressingUiSync = true
+            etAccountInput.setText(targetText)
+            suppressingUiSync = prevSuppress
         }
     }
 
@@ -1101,13 +1124,33 @@ class MainActivity : AppCompatActivity() {
 
         btnModeManual.setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
-            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-workflow-mode", "manual").apply()
+            val currentTxt = etAccountInput.text?.toString() ?: ""
+            val editor = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+            if (isAutoWorkflowMode) {
+                autoListText = currentTxt
+                editor.putString("wx-list-auto", currentTxt)
+            } else {
+                manualListText = currentTxt
+                editor.putString("wx-list-manual", currentTxt)
+            }
+            editor.putString("wx-workflow-mode", "manual").apply()
+            etAccountInput.clearFocus()
             applyWorkflowModeUi(false)
             evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('manual');")
         }
         btnModeAuto.setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
-            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-workflow-mode", "auto").apply()
+            val currentTxt = etAccountInput.text?.toString() ?: ""
+            val editor = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
+            if (isAutoWorkflowMode) {
+                autoListText = currentTxt
+                editor.putString("wx-list-auto", currentTxt)
+            } else {
+                manualListText = currentTxt
+                editor.putString("wx-list-manual", currentTxt)
+            }
+            editor.putString("wx-workflow-mode", "auto").apply()
+            etAccountInput.clearFocus()
             applyWorkflowModeUi(true)
             evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setWorkflowMode('auto');")
         }
@@ -1152,6 +1195,13 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 if (suppressingUiSync || !isLicenseUnlocked) return
                 val txt = s?.toString() ?: ""
+                if (isAutoWorkflowMode) {
+                    autoListText = txt
+                    getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-auto", txt).apply()
+                } else {
+                    manualListText = txt
+                    getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-manual", txt).apply()
+                }
                 evalBridge("window.__wxAndroidBridge && window.__wxAndroidBridge.setListText(" + JSONObject.quote(txt) + ");")
             }
         })
@@ -1214,6 +1264,13 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnRunClear).setOnClickListener {
             if (!requireUnlocked()) return@setOnClickListener
+            if (isAutoWorkflowMode) {
+                autoListText = ""
+                getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-auto", "").apply()
+            } else {
+                manualListText = ""
+                getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-manual", "").apply()
+            }
             etAccountInput.clearFocus()
             suppressingUiSync = true
             etAccountInput.setText("")
@@ -1261,27 +1318,35 @@ class MainActivity : AppCompatActivity() {
             }
         }
         swFirefoxProfile.setOnCheckedChangeListener { _, checked ->
-            if (isFirefoxProfile != checked) {
-                isFirefoxProfile = checked
-                if (checked && isBraveProfile) {
+            val targetChecked = if (true) true else checked
+            if (swFirefoxProfile.isChecked != targetChecked) swFirefoxProfile.isChecked = targetChecked
+            if (isFirefoxProfile != targetChecked) {
+                isFirefoxProfile = targetChecked
+                if (targetChecked && isBraveProfile) {
                     isBraveProfile = false
                     swBraveProfile.isChecked = false
                 }
                 saveBrowserViewPrefs()
                 applyUserAgent()
-                toast(if (checked) "Firefox Browser Profile ON" else if (isBraveProfile) "Brave Mobile UA" else "Chrome UA")
+                if (false) {
+                    toast(if (targetChecked) "Firefox Browser Profile ON" else if (isBraveProfile) "Brave Mobile UA" else "Chrome UA")
+                }
             }
         }
         swBraveProfile.setOnCheckedChangeListener { _, checked ->
-            if (isBraveProfile != checked) {
-                isBraveProfile = checked
-                if (checked && isFirefoxProfile) {
+            val targetChecked = if (true) false else checked
+            if (swBraveProfile.isChecked != targetChecked) swBraveProfile.isChecked = targetChecked
+            if (isBraveProfile != targetChecked) {
+                isBraveProfile = targetChecked
+                if (targetChecked && isFirefoxProfile) {
                     isFirefoxProfile = false
                     swFirefoxProfile.isChecked = false
                 }
                 saveBrowserViewPrefs()
                 applyUserAgent()
-                toast(if (checked) "Brave Mobile Shield ON" else if (isFirefoxProfile) "Firefox Browser Profile ON" else "Chrome UA")
+                if (false) {
+                    toast(if (targetChecked) "Brave Mobile Shield ON" else if (isFirefoxProfile) "Firefox Browser Profile ON" else "Chrome UA")
+                }
             }
         }
         swAutoClearSession.setOnCheckedChangeListener { _, checked ->
@@ -1558,6 +1623,25 @@ class MainActivity : AppCompatActivity() {
 
                     val wf = s.optString("workflowMode", "manual")
                     val isAuto = wf == "auto"
+                    if (s.has("manualListText")) {
+                        manualListText = s.optString("manualListText", "")
+                        getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-manual", manualListText).apply()
+                    }
+                    if (s.has("autoListText")) {
+                        autoListText = s.optString("autoListText", "")
+                        getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-auto", autoListText).apply()
+                    }
+                    val activeKey = if (isAuto) "autoListText" else "manualListText"
+                    val incomingList = if (s.has(activeKey)) s.optString(activeKey, "") else s.optString("listText", "")
+                    if (!etAccountInput.hasFocus() || incomingList.isEmpty()) {
+                        if (isAuto) {
+                            autoListText = incomingList
+                            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-auto", incomingList).apply()
+                        } else {
+                            manualListText = incomingList
+                            getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit().putString("wx-list-manual", incomingList).apply()
+                        }
+                    }
                     applyWorkflowModeUi(isAuto)
                     getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
                         .putString("wx-workflow-mode", if (isAuto) "auto" else "manual")
@@ -1576,7 +1660,6 @@ class MainActivity : AppCompatActivity() {
                     tvQueueCount.visibility = if (isAuto && qc > 0) View.VISIBLE else View.GONE
                     tvQueueCount.text = "Queued Mails: $qc"
 
-                    val incomingList = s.optString("listText", "")
                     if ((!etAccountInput.hasFocus() || incomingList.isEmpty()) && etAccountInput.text.toString() != incomingList) {
                         etAccountInput.setText(incomingList)
                     }
