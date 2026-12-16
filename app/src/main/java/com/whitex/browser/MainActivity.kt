@@ -45,6 +45,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.webkit.WebSettingsCompat
@@ -126,6 +127,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swDesktopUa: SwitchCompat
     private lateinit var swFirefoxProfile: SwitchCompat
     private lateinit var swBraveProfile: SwitchCompat
+    private lateinit var btnSetBrowser: TextView
+    private lateinit var btnSettingsSetBrowser: Button
     private lateinit var tvDesktopZoomVal: TextView
     private lateinit var tvQuickZoomBadge: TextView
     private lateinit var btnMenuZoomOut: Button
@@ -156,6 +159,7 @@ class MainActivity : AppCompatActivity() {
     private var autoSkipHuman = false
     private var humanPromptRemaining = 0
     private var isDesktopUa = true
+    private var activeBrowserProfile = "firefox"
     private var isFirefoxProfile = true
     private var isBraveProfile = false
     private var desktopWidthPx = 620
@@ -169,11 +173,16 @@ class MainActivity : AppCompatActivity() {
     private var lastVerifyResult: LicenseVerifyResult? = null
     private var activeIgLang = ""
 
-    private val chromeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36"
-    private val braveMobileUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-    private val chromeDesktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    private val chromeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.6998.135 Mobile Safari/537.36"
+    private val chromeDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    private val braveMobileUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+    private val braveDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
     private val firefoxMobileUa = "Mozilla/5.0 (Android 14; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0"
     private val firefoxDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0"
+    private val edgeMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.6998.135 Mobile Safari/537.36 EdgA/134.0.3124.72"
+    private val edgeDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.3124.72"
+    private val operaMobileUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.6943.137 Mobile Safari/537.36 OPR/87.0.4542.68"
+    private val operaDesktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 OPR/118.0.0.0"
 
     private val pickMailFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
@@ -306,6 +315,8 @@ class MainActivity : AppCompatActivity() {
         swDesktopUa = findViewById(R.id.swDesktopUa)
         swFirefoxProfile = findViewById(R.id.swFirefoxProfile)
         swBraveProfile = findViewById(R.id.swBraveProfile)
+        btnSetBrowser = findViewById(R.id.btnSetBrowser)
+        btnSettingsSetBrowser = findViewById(R.id.btnSettingsSetBrowser)
         tvDesktopZoomVal = findViewById(R.id.tvDesktopZoomVal)
         tvQuickZoomBadge = findViewById(R.id.tvQuickZoomBadge)
         btnMenuZoomOut = findViewById(R.id.btnMenuZoomOut)
@@ -347,13 +358,24 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE)
         isDesktopUa = true
-        if (false) {
-            if (prefs.contains("wx-firefox-ua")) isFirefoxProfile = prefs.getBoolean("wx-firefox-ua", isFirefoxProfile)
-            if (prefs.contains("wx-brave-profile")) isBraveProfile = prefs.getBoolean("wx-brave-profile", isBraveProfile)
-        } else {
-            isFirefoxProfile = true
-            isBraveProfile = false
+        val savedProfile = (prefs.getString("wx-browser-profile", "") ?: "").trim().lowercase()
+        activeBrowserProfile = when (savedProfile) {
+            "firefox", "edge", "opera", "chrome", "brave" -> savedProfile
+            else -> {
+                if (false) {
+                    when {
+                        prefs.contains("wx-brave-profile") && prefs.getBoolean("wx-brave-profile", false) -> "brave"
+                        prefs.contains("wx-firefox-ua") && prefs.getBoolean("wx-firefox-ua", isFirefoxProfile) -> "firefox"
+                        prefs.contains("wx-firefox-ua") -> "chrome"
+                        else -> activeBrowserProfile
+                    }
+                } else {
+                    "firefox"
+                }
+            }
         }
+        isFirefoxProfile = activeBrowserProfile == "firefox"
+        isBraveProfile = activeBrowserProfile == "brave"
         if (prefs.contains("wx-desktop-width-v2")) desktopWidthPx = prefs.getInt("wx-desktop-width-v2", desktopWidthPx).coerceIn(220, 2400)
         if (prefs.contains("wx-auto-clear-session")) swAutoClearSession.isChecked = prefs.getBoolean("wx-auto-clear-session", swAutoClearSession.isChecked)
         if (prefs.contains("wx-workflow-mode")) isAutoWorkflowMode = prefs.getString("wx-workflow-mode", if (false) "auto" else "manual") == "auto"
@@ -369,6 +391,7 @@ class MainActivity : AppCompatActivity() {
         swDesktopUa.isChecked = isDesktopUa
         swFirefoxProfile.isChecked = isFirefoxProfile
         swBraveProfile.isChecked = isBraveProfile
+        updateBrowserProfileUi()
         updateZoomLabel()
 
         val toolsId = LicenseManager.getOrCreateDeviceId(this)
@@ -449,38 +472,150 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentUserAgent(): String {
         return if (isDesktopUa) {
-            if (isFirefoxProfile) firefoxDesktopUa else chromeDesktopUa
+            when (activeBrowserProfile) {
+                "firefox" -> firefoxDesktopUa
+                "edge" -> edgeDesktopUa
+                "opera" -> operaDesktopUa
+                "brave" -> braveDesktopUa
+                else -> chromeDesktopUa
+            }
         } else {
-            if (isFirefoxProfile) {
-                firefoxMobileUa
-            } else if (isBraveProfile) {
-                braveMobileUa
-            } else {
-                buildCleanChromeMobileUa()
+            when (activeBrowserProfile) {
+                "firefox" -> firefoxMobileUa
+                "edge" -> edgeMobileUa
+                "opera" -> operaMobileUa
+                "brave" -> braveMobileUa
+                else -> buildCleanChromeMobileUa()
             }
         }
     }
 
-    private fun injectFirefoxProfileScript() {
-        if (!isFirefoxProfile) return
-        val oscpuVal = if (isDesktopUa) "Windows NT 10.0; Win64; x64" else "Linux aarch64"
-        val js = "(function(){" +
-            "try{" +
-            "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
-            "def(navigator,'vendor','');" +
-            "def(navigator,'productSub','20100101');" +
-            "def(navigator,'buildID','20181001000000');" +
-            "def(navigator,'oscpu','" + oscpuVal + "');" +
-            "def(navigator,'userAgentData',undefined);" +
-            "def(navigator,'webdriver',false);" +
-            "}catch(e){}" +
-            "})();"
-        webView.evaluateJavascript(js, null)
+    private fun browserProfileLabel(profileId: String = activeBrowserProfile): String {
+        return when (profileId) {
+            "firefox" -> "Firefox"
+            "edge" -> "Microsoft Edge"
+            "opera" -> "Opera"
+            "brave" -> "Brave"
+            else -> "Google Chrome"
+        }
     }
 
-    private fun injectBraveShieldScript() {
-        if (!isBraveProfile || isFirefoxProfile) return
-        val js = "(function(){try{Object.defineProperty(navigator,'brave',{configurable:true,get:function(){return {isBrave:function(){return Promise.resolve(true);}};}});}catch(e){}})();"
+    private fun browserProfileBadge(profileId: String = activeBrowserProfile): Pair<String, Int> {
+        return when (profileId) {
+            "firefox" -> "FF" to Color.parseColor("#FB923C")
+            "edge" -> "ED" to Color.parseColor("#38BDF8")
+            "opera" -> "OP" to Color.parseColor("#F87171")
+            "brave" -> "BR" to Color.parseColor("#F97316")
+            else -> "CR" to Color.parseColor("#4ADE80")
+        }
+    }
+
+    private fun updateBrowserProfileUi() {
+        val (badge, colorInt) = browserProfileBadge(activeBrowserProfile)
+        btnSetBrowser.text = badge
+        btnSetBrowser.setTextColor(colorInt)
+        btnSetBrowser.contentDescription = "Set Browser: " + browserProfileLabel(activeBrowserProfile)
+        btnSettingsSetBrowser.text = "Set Browser: " + browserProfileLabel(activeBrowserProfile) + " ▾"
+    }
+
+    private fun selectBrowserProfile(profileId: String, reload: Boolean = true, showToast: Boolean = true) {
+        val normalized = when (profileId.trim().lowercase()) {
+            "firefox", "edge", "opera", "chrome", "brave" -> profileId.trim().lowercase()
+            else -> "firefox"
+        }
+        activeBrowserProfile = normalized
+        isFirefoxProfile = normalized == "firefox"
+        isBraveProfile = normalized == "brave"
+        val prevSuppress = suppressingUiSync
+        suppressingUiSync = true
+        swFirefoxProfile.isChecked = isFirefoxProfile
+        swBraveProfile.isChecked = isBraveProfile
+        suppressingUiSync = prevSuppress
+        updateBrowserProfileUi()
+        saveBrowserViewPrefs()
+        if (reload) {
+            applyUserAgent()
+        } else {
+            webView.settings.userAgentString = currentUserAgent()
+        }
+        if (showToast) {
+            toast("Browser: " + browserProfileLabel(normalized))
+        }
+    }
+
+    private fun showSetBrowserDialog() {
+        val ids = arrayOf("firefox", "edge", "opera", "chrome", "brave")
+        val labels = arrayOf("Firefox", "Microsoft Edge", "Opera", "Google Chrome", "Brave")
+        val checkedIdx = ids.indexOf(activeBrowserProfile).let { if (it >= 0) it else 0 }
+        AlertDialog.Builder(this)
+            .setTitle("Set Browser")
+            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
+                dialog.dismiss()
+                val chosen = ids.getOrElse(which) { "firefox" }
+                if (chosen != activeBrowserProfile) {
+                    selectBrowserProfile(chosen, reload = true, showToast = true)
+                } else {
+                    toast("Browser: " + browserProfileLabel(chosen))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun injectActiveBrowserProfileScript() {
+        val oscpuVal = if (isDesktopUa) "Windows NT 10.0; Win64; x64" else "Linux aarch64"
+        val platformVal = if (isDesktopUa) "Windows" else "Android"
+        val mobileFlag = if (isDesktopUa) "false" else "true"
+        val js = when (activeBrowserProfile) {
+            "firefox" -> "(function(){" +
+                "try{" +
+                "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+                "def(navigator,'vendor','');" +
+                "def(navigator,'productSub','20100101');" +
+                "def(navigator,'buildID','20181001000000');" +
+                "def(navigator,'oscpu','" + oscpuVal + "');" +
+                "def(navigator,'userAgentData',undefined);" +
+                "def(navigator,'brave',undefined);" +
+                "def(navigator,'webdriver',false);" +
+                "}catch(e){}" +
+                "})();"
+            "brave" -> "(function(){" +
+                "try{" +
+                "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+                "def(navigator,'vendor','Google Inc.');" +
+                "def(navigator,'brave',{isBrave:function(){return Promise.resolve(true);}});" +
+                "def(navigator,'userAgentData',{brands:[{brand:'Chromium',version:'134'},{brand:'Not:A-Brand',version:'24'},{brand:'Brave',version:'134'}],mobile:" + mobileFlag + ",platform:'" + platformVal + "'});" +
+                "def(navigator,'webdriver',false);" +
+                "}catch(e){}" +
+                "})();"
+            "edge" -> "(function(){" +
+                "try{" +
+                "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+                "def(navigator,'vendor','Google Inc.');" +
+                "def(navigator,'brave',undefined);" +
+                "def(navigator,'userAgentData',{brands:[{brand:'Chromium',version:'134'},{brand:'Not:A-Brand',version:'24'},{brand:'Microsoft Edge',version:'134'}],mobile:" + mobileFlag + ",platform:'" + platformVal + "'});" +
+                "def(navigator,'webdriver',false);" +
+                "}catch(e){}" +
+                "})();"
+            "opera" -> "(function(){" +
+                "try{" +
+                "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+                "def(navigator,'vendor','Google Inc.');" +
+                "def(navigator,'brave',undefined);" +
+                "def(navigator,'userAgentData',{brands:[{brand:'Chromium',version:'133'},{brand:'Not:A-Brand',version:'24'},{brand:'Opera',version:'118'}],mobile:" + mobileFlag + ",platform:'" + platformVal + "'});" +
+                "def(navigator,'webdriver',false);" +
+                "}catch(e){}" +
+                "})();"
+            else -> "(function(){" +
+                "try{" +
+                "var def=function(obj,prop,val){try{Object.defineProperty(obj,prop,{configurable:true,get:function(){return val;}});}catch(e){}};" +
+                "def(navigator,'vendor','Google Inc.');" +
+                "def(navigator,'brave',undefined);" +
+                "def(navigator,'userAgentData',{brands:[{brand:'Chromium',version:'134'},{brand:'Not:A-Brand',version:'24'},{brand:'Google Chrome',version:'134'}],mobile:" + mobileFlag + ",platform:'" + platformVal + "'});" +
+                "def(navigator,'webdriver',false);" +
+                "}catch(e){}" +
+                "})();"
+        }
         webView.evaluateJavascript(js, null)
     }
 
@@ -550,8 +685,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (!url.isNullOrBlank()) etUrl.setText(url)
-                injectFirefoxProfileScript()
-                injectBraveShieldScript()
+                injectActiveBrowserProfileScript()
                 if (isDesktopUa) {
                     webView.setInitialScale(computeDesktopScalePercent())
                     mainHandler.postDelayed({ injectDesktopViewportZoom() }, 250L)
@@ -561,8 +695,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank()) etUrl.setText(url)
-                injectFirefoxProfileScript()
-                injectBraveShieldScript()
+                injectActiveBrowserProfileScript()
                 if (isDesktopUa) {
                     injectDesktopViewportZoom()
                     mainHandler.postDelayed({ injectDesktopViewportZoom() }, 500L)
@@ -577,6 +710,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        btnSetBrowser.setOnClickListener {
+            showSetBrowserDialog()
+        }
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
             if (webView.canGoBack()) webView.goBack()
         }
@@ -614,6 +750,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveBrowserViewPrefs() {
         getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("wx-desktop-ua", isDesktopUa)
+            .putString("wx-browser-profile", activeBrowserProfile)
             .putBoolean("wx-firefox-ua", isFirefoxProfile)
             .putBoolean("wx-brave-profile", isBraveProfile)
             .putInt("wx-desktop-width-v2", desktopWidthPx)
@@ -1317,37 +1454,16 @@ class MainActivity : AppCompatActivity() {
                 applyUserAgent()
             }
         }
+        btnSettingsSetBrowser.setOnClickListener {
+            showSetBrowserDialog()
+        }
         swFirefoxProfile.setOnCheckedChangeListener { _, checked ->
-            val targetChecked = if (true) true else checked
-            if (swFirefoxProfile.isChecked != targetChecked) swFirefoxProfile.isChecked = targetChecked
-            if (isFirefoxProfile != targetChecked) {
-                isFirefoxProfile = targetChecked
-                if (targetChecked && isBraveProfile) {
-                    isBraveProfile = false
-                    swBraveProfile.isChecked = false
-                }
-                saveBrowserViewPrefs()
-                applyUserAgent()
-                if (false) {
-                    toast(if (targetChecked) "Firefox Browser Profile ON" else if (isBraveProfile) "Brave Mobile UA" else "Chrome UA")
-                }
-            }
+            if (suppressingUiSync) return@setOnCheckedChangeListener
+            selectBrowserProfile(if (checked) "firefox" else "chrome", reload = true, showToast = true)
         }
         swBraveProfile.setOnCheckedChangeListener { _, checked ->
-            val targetChecked = if (true) false else checked
-            if (swBraveProfile.isChecked != targetChecked) swBraveProfile.isChecked = targetChecked
-            if (isBraveProfile != targetChecked) {
-                isBraveProfile = targetChecked
-                if (targetChecked && isFirefoxProfile) {
-                    isFirefoxProfile = false
-                    swFirefoxProfile.isChecked = false
-                }
-                saveBrowserViewPrefs()
-                applyUserAgent()
-                if (false) {
-                    toast(if (targetChecked) "Brave Mobile Shield ON" else if (isFirefoxProfile) "Firefox Browser Profile ON" else "Chrome UA")
-                }
-            }
+            if (suppressingUiSync) return@setOnCheckedChangeListener
+            selectBrowserProfile(if (checked) "brave" else "chrome", reload = true, showToast = true)
         }
         swAutoClearSession.setOnCheckedChangeListener { _, checked ->
             getSharedPreferences("wx_browser_prefs", Context.MODE_PRIVATE).edit()

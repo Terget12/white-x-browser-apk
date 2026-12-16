@@ -19,37 +19,53 @@
             android:background="@color/wx_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp">
+            android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
 
-            <ImageButton
-                android:id="@+id/btnBack"
+            <TextView
+                android:id="@+id/btnSetBrowser"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:background="@drawable/wx_btn_bg"
+                android:clickable="true"
+                android:contentDescription="Set Browser"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="FF"
+                android:textColor="#FB923C"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="34dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Back"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@android:drawable/ic_media_previous"
                 app:tint="@color/wx_text" />
 
             <ImageButton
                 android:id="@+id/btnForward"
-                android:layout_width="36dp"
+                android:layout_width="34dp"
                 android:layout_height="36dp"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Forward"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@android:drawable/ic_media_next"
                 app:tint="@color/wx_text" />
 
             <ImageButton
                 android:id="@+id/btnReload"
-                android:layout_width="36dp"
+                android:layout_width="34dp"
                 android:layout_height="36dp"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="4dp"
                 android:background="@drawable/wx_btn_bg"
                 android:contentDescription="Reload"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@android:drawable/ic_popup_sync"
                 app:tint="@color/wx_text" />
 
@@ -57,14 +73,16 @@
                 android:id="@+id/etUrl"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginHorizontal="7dp"
+                android:layout_marginStart="7dp"
+                    android:layout_marginEnd="7dp"
                 android:layout_weight="1"
                 android:background="@drawable/wx_url_pill_bg"
                 android:hint="instagram.com/..."
                 android:imeOptions="actionGo"
                 android:inputType="textUri"
                 android:maxLines="1"
-                android:paddingHorizontal="14dp"
+                android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
                 android:singleLine="true"
                 android:textColor="@color/wx_text"
                 android:textColorHint="@color/wx_muted"
@@ -115,7 +133,8 @@
                 android:layout_height="42dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
+                android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
 
                 <Button
                     android:id="@+id/btnNavSignup"
@@ -125,7 +144,8 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="Signup"
                     android:textAllCaps="false"
                     android:textColor="@color/wx_text"
@@ -141,7 +161,8 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="Home"
                     android:textAllCaps="false"
                     android:textColor="@color/wx_text"
@@ -157,7 +178,8 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="Desktop"
                     android:textAllCaps="false"
                     android:textColor="#38BDF8"
@@ -174,7 +196,8 @@
                     android:background="@drawable/wx_card_bg"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="2dp">
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp">
 
                     <Button
                         android:id="@+id/btnQuickZoomOut"
@@ -197,7 +220,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:paddingHorizontal="7dp"
+                        android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
                         android:text="100%"
                         android:textColor="#38BDF8"
                         android:textSize="10.5sp"
@@ -229,7 +253,8 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="11dp"
+                    android:paddingStart="11dp"
+                    android:paddingEnd="11dp"
                     android:text="All Clear"
                     android:textAllCaps="false"
                     android:textColor="#FECACA"
@@ -354,8 +379,10 @@
                     android:background="@drawable/wx_badge_green_bg"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="6dp">
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp">
 
                     <TextView
                         android:id="@+id/tvActiveBadge"
@@ -375,7 +402,8 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                         android:text="Switch"
                         android:textAllCaps="false"
                         android:textColor="#38BDF8"
@@ -391,8 +419,10 @@
                     android:background="@drawable/wx_card_bg"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="5dp">
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp">
 
                     <TextView
                         android:id="@+id/tvActiveToolsId"
@@ -414,7 +444,8 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                         android:text="Copy"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
@@ -569,7 +600,8 @@
                                     android:insetTop="0dp"
                                     android:insetBottom="0dp"
                                     android:minWidth="0dp"
-                                    android:paddingHorizontal="12dp"
+                                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                                     android:text=".txt"
                                     android:textAllCaps="false"
                                     android:textColor="#38BDF8"
@@ -585,8 +617,10 @@
                                 android:layout_marginTop="4dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:orientation="vertical"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="5dp"
+                                android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                                android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
                                 android:visibility="gone">
 
                                 <TextView
@@ -613,7 +647,8 @@
                                         android:layout_weight="1"
                                         android:checked="false"
                                         android:minHeight="0dp"
-                                        android:paddingVertical="1dp"
+                                        android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
                                         android:text="Auto Next"
                                         android:textColor="@color/wx_text"
                                         android:textSize="10sp"
@@ -626,7 +661,8 @@
                                         android:layout_weight="1"
                                         android:checked="false"
                                         android:minHeight="0dp"
-                                        android:paddingVertical="1dp"
+                                        android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
                                         android:text="Human Skip"
                                         android:textColor="@color/wx_text"
                                         android:textSize="10sp"
@@ -768,7 +804,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:paddingVertical="6dp"
+                                android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
                                 android:text="Auto 2FA &amp; Code"
                                 android:textColor="@color/wx_text"
                                 android:textSize="12sp" />
@@ -778,7 +815,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:paddingVertical="6dp"
+                                android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
                                 android:text="Save 2FA Key"
                                 android:textColor="@color/wx_text"
                                 android:textSize="12sp" />
@@ -808,7 +846,8 @@
                                     android:fontFamily="monospace"
                                     android:hint="Waiting for 2FA key..."
                                     android:inputType="none"
-                                    android:paddingHorizontal="10dp"
+                                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                                     android:textColor="#38BDF8"
                                     android:textColorHint="@color/wx_muted"
                                     android:textSize="12sp" />
@@ -945,6 +984,20 @@
                                 android:textSize="12sp"
                                 android:visibility="gone" />
 
+                            <Button
+                                android:id="@+id/btnSettingsSetBrowser"
+                                android:layout_width="match_parent"
+                                android:layout_height="38dp"
+                                android:layout_marginTop="4dp"
+                                android:backgroundTint="@color/wx_card"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Set Browser: Firefox ▾"
+                                android:textAllCaps="false"
+                                android:textColor="@color/wx_text"
+                                android:textSize="12sp"
+                                app:cornerRadius="14dp" />
+
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/swFirefoxProfile"
                                 android:layout_width="match_parent"
@@ -972,7 +1025,8 @@
                                 android:background="@drawable/wx_card_bg"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingHorizontal="10dp">
+                                android:paddingStart="10dp"
+                    android:paddingEnd="10dp">
 
                                 <TextView
                                     android:id="@+id/tvDesktopZoomVal"
@@ -990,7 +1044,8 @@
                                     android:background="@drawable/wx_url_pill_bg"
                                     android:gravity="center_vertical"
                                     android:orientation="horizontal"
-                                    android:paddingHorizontal="2dp">
+                                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp">
 
                                     <Button
                                         android:id="@+id/btnMenuZoomOut"
@@ -1044,7 +1099,8 @@
                                 android:layout_marginTop="6dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:hint="Custom Password"
-                                android:paddingHorizontal="10dp"
+                                android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                                 android:singleLine="true"
                                 android:textColor="@color/wx_text"
                                 android:textColorHint="@color/wx_muted"
@@ -1057,7 +1113,8 @@
                                 android:layout_marginTop="6dp"
                                 android:background="@drawable/wx_card_bg"
                                 android:hint="DOB (DD/MM/YYYY)"
-                                android:paddingHorizontal="10dp"
+                                android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                                 android:singleLine="true"
                                 android:text="01/01/1990"
                                 android:textColor="@color/wx_text"
@@ -1271,7 +1328,8 @@
                 android:id="@+id/licensePopupCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="22dp"
+                android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
                 android:background="@drawable/wx_card_bg"
                 android:clickable="true"
                 android:focusable="true"
@@ -1377,7 +1435,8 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                         android:text="Copy"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
@@ -1397,7 +1456,8 @@
                 android:hint="WXM-7D-XXXX-XXXX-XXXX"
                 android:inputType="textCapCharacters"
                 android:maxLines="1"
-                android:paddingHorizontal="14dp"
+                android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
                 android:textColor="@color/wx_text"
                 android:textColorHint="@color/wx_muted"
                 android:textSize="13sp" />
@@ -1481,7 +1541,8 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="16dp"
+                        android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                         android:text="Contact"
                         android:textAllCaps="false"
                         android:textColor="#FFFFFF"
@@ -1507,7 +1568,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginHorizontal="26dp"
+            android:layout_marginStart="26dp"
+                    android:layout_marginEnd="26dp"
             android:background="@drawable/wx_card_bg"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -1603,7 +1665,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:layout_marginHorizontal="24dp"
+            android:layout_marginStart="24dp"
+                    android:layout_marginEnd="24dp"
             android:background="@drawable/wx_card_bg"
             android:gravity="center_horizontal"
             android:orientation="vertical"

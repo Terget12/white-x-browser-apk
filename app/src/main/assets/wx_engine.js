@@ -287,6 +287,17 @@
     signupSubmitted: false,
     lastSignupFillAt: 0,
     lastSignupRedirectAt: 0,
+    lastCaptchaConfirmClickAt: 0,
+    step2FirstSeenAt: 0,
+    step2ResendCount: 0,
+    step2DidntGetClickAt: 0,
+    step2DidntGetClickAttempts: 0,
+    step2ResendPendingModal: false,
+    step2LastResendDoneAt: 0,
+    email8FirstSeenAt: 0,
+    email8ResendCount: 0,
+    email8LastResendClickAt: 0,
+    email8ResendBtnSawHidden: false,
     activeAccountSig: ''
   };
   var runToken = 0;
@@ -1569,6 +1580,16 @@ function wxDownloadTxtFile(filename, lines) {
     runtimeState.signupSubmitted = false;
     runtimeState.lastSignupFillAt = 0;
     runtimeState.lastSignupRedirectAt = 0;
+    runtimeState.step2FirstSeenAt = 0;
+    runtimeState.step2ResendCount = 0;
+    runtimeState.step2DidntGetClickAt = 0;
+    runtimeState.step2DidntGetClickAttempts = 0;
+    runtimeState.step2ResendPendingModal = false;
+    runtimeState.step2LastResendDoneAt = 0;
+    runtimeState.email8FirstSeenAt = 0;
+    runtimeState.email8ResendCount = 0;
+    runtimeState.email8LastResendClickAt = 0;
+    runtimeState.email8ResendBtnSawHidden = false;
     // Persist active autoSession + running state IMMEDIATELY BEFORE async inbox fetch so page reloads never drop state
     setPhase(PHASES.SIGNUP_AND_2FA, true, 'Auto [' + (idx + 1) + '/' + autoSession.queue.length + ']: Preparing ' + mail.email + '...');
     startingAutoNextLock = false;
@@ -2476,10 +2497,16 @@ function wxDownloadTxtFile(filename, lines) {
 
   function isLogoutStrictlyArmed() {
     if (!runtimeState.running) return false;
+    if (isMainInstagramHost()) {
+      var pNow = location.pathname || '/';
+      if (/^\/accounts\/(emailsignup|signup|login|logout)/i.test(pNow)) return false;
+      if (isActualSignupFormPage() || findVisibleCodeInput(document) || isSignupCaptchaConfirmModal()) return false;
+    }
     var armTs = Math.max(runtimeState.logoutArmedAt || 0, readLogoutArmTs());
     return !!(
       runtimeState.phase === PHASES.LOGOUT_PHASE &&
       (runtimeState.logoutArmed === true || armTs > 0) &&
+      (runtimeState.step10RedirectDone === true || readLogoutArmTs() > 0) &&
       armTs > 0 &&
       (Date.now() - armTs) < LOGOUT_ARM_TTL_MS
     );
@@ -2884,7 +2911,8 @@ function wxDownloadTxtFile(filename, lines) {
 
   function applyLogoutArmSignalsIfPresent(bgFlags) {
     var onAuthOrLogoutRoute = isMainInstagramHost() && /^\/accounts\/(emailsignup|signup|login|logout)/i.test(location.pathname || '/');
-    if (manualStopAt > 0 || onAuthOrLogoutRoute || (autoSession && autoSession.pendingNextAfterLogout)) {
+    var onSignupOrCaptchaNow = isMainInstagramHost() && (isActualSignupFormPage() || Boolean(findVisibleCodeInput(document)) || isSignupCaptchaConfirmModal());
+    if (manualStopAt > 0 || onAuthOrLogoutRoute || onSignupOrCaptchaNow || (autoSession && autoSession.pendingNextAfterLogout)) {
       clearCookie(LOGOUT_ARM_COOKIE);
       initialUrlLogoutFlag = false;
       return;
@@ -2913,7 +2941,13 @@ function wxDownloadTxtFile(filename, lines) {
         if (bgFlags.step3Done) runtimeState.step3RedirectDone = true;
         if (bgFlags.authCodeSubmitted) runtimeState.authCodeSubmitted = true;
         if (bgFlags.step10Done) runtimeState.step10RedirectDone = true;
-        if (bgFlags.logoutArmed && bgFlags.logoutArmedAt && (Date.now() - bgFlags.logoutArmedAt) < LOGOUT_ARM_TTL_MS) {
+        if (
+          bgFlags.logoutArmed &&
+          bgFlags.step10Done &&
+          bgFlags.logoutArmedAt &&
+          (Date.now() - bgFlags.logoutArmedAt) < LOGOUT_ARM_TTL_MS &&
+          (!runtimeState.signupStartedAt || bgFlags.logoutArmedAt >= (runtimeState.signupStartedAt - 1000))
+        ) {
           runtimeState.running = true;
           runtimeState.phase = PHASES.LOGOUT_PHASE;
           runtimeState.logoutArmed = true;
@@ -3438,7 +3472,7 @@ function wxDownloadTxtFile(filename, lines) {
 
   function parseRgb(bg) {
     if (!bg) return null;
-    var m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    var m = String(bg).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
     if (!m) return null;
     var a = m[4] !== undefined ? parseFloat(m[4]) : 1;
     if (a < 0.08) return null;
@@ -3448,53 +3482,66 @@ function wxDownloadTxtFile(filename, lines) {
   function getEffectiveButtonBg(el) {
     var nodes = [el];
     try {
-      if (el && el.children) {
-        for (var i = 0; i < Math.min(el.children.length, 3); i++) {
-          nodes.push(el.children[i]);
-          if (el.children[i].children && el.children[i].children[0]) {
-            nodes.push(el.children[i].children[0]);
-          }
+      if (el && el.querySelectorAll) {
+        var kids = el.querySelectorAll('div, span');
+        for (var i = 0; i < Math.min(kids.length, 10); i++) {
+          nodes.push(kids[i]);
         }
       }
-      if (el && el.parentElement && el.parentElement !== document.body) {
-        nodes.push(el.parentElement);
+      if (el && el.parentElement && el.parentElement !== document.body && el.getBoundingClientRect && el.parentElement.getBoundingClientRect) {
+        var er = el.getBoundingClientRect();
+        var pr = el.parentElement.getBoundingClientRect();
+        if (pr.height <= er.height + 18 && pr.width <= er.width + 28) {
+          nodes.push(el.parentElement);
+        }
       }
     } catch (e) {}
+    var fallbackRgb = null;
     for (var j = 0; j < nodes.length; j++) {
       try {
         var cs = window.getComputedStyle(nodes[j]);
-        var rgb = parseRgb(cs && cs.backgroundColor);
-        if (rgb) return rgb;
+        if (!cs) continue;
+        var rgb = parseRgb(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== 'none' ? parseRgb(cs.backgroundImage) : null);
+        if (!rgb) continue;
+        // Skip neutral translucent white/gray/black hover overlays inside Meta Unified buttons
+        var isNeutral = Math.abs(rgb.r - rgb.g) < 18 && Math.abs(rgb.g - rgb.b) < 18;
+        if (isNeutral && rgb.a < 0.65) continue;
+        // Prefer an opaque blue/primary background immediately
+        if (rgb.a >= 0.55 && rgb.b >= 145 && rgb.b > rgb.r + 22 && rgb.g <= 225) return rgb;
+        if (!fallbackRgb) fallbackRgb = rgb;
       } catch (e) {}
     }
-    return null;
+    return fallbackRgb;
   }
 
   function isPrimaryBlueButton(el) {
     var rgb = getEffectiveButtonBg(el);
     if (!rgb) return false;
-    return rgb.b >= 170 && rgb.b > rgb.r + 35;
+    return rgb.a >= 0.55 && rgb.b >= 145 && rgb.b > rgb.r + 22 && rgb.g <= 225;
   }
 
   function isButtonEnabled(el) {
     if (!el || !visibleFast(el)) return false;
     if (el.disabled) return false;
+    var isPrimOrSub = el.type === 'submit' || isPrimaryBlueButton(el);
     if (el.getAttribute('aria-disabled') === 'true' || el.getAttribute('aria-busy') === 'true') return false;
+    if (!isPrimOrSub && el.getAttribute('tabindex') === '-1') return false;
     if (el.querySelector && el.querySelector('[role="progressbar"]')) return false;
+    if (el.closest && el.closest('[aria-disabled="true"], [disabled]')) return false;
     var btnAncestor = el.closest ? el.closest('button, [role="button"]') : null;
-    if (btnAncestor && (btnAncestor.disabled || btnAncestor.getAttribute('aria-disabled') === 'true' || btnAncestor.getAttribute('aria-busy') === 'true')) return false;
+    if (btnAncestor && (btnAncestor.disabled || btnAncestor.getAttribute('aria-disabled') === 'true' || btnAncestor.getAttribute('aria-busy') === 'true' || (!isPrimOrSub && btnAncestor.getAttribute('tabindex') === '-1'))) return false;
     try {
       var cs = window.getComputedStyle(el);
-      if (cs.pointerEvents === 'none') return false;
+      if (cs.pointerEvents === 'none' || cs.cursor === 'not-allowed') return false;
       var op = parseFloat(cs.opacity);
-      if (!isNaN(op) && op < 0.65) return false;
+      if (!isNaN(op) && op < 0.6) return false;
       if (btnAncestor) {
         var acs = window.getComputedStyle(btnAncestor);
-        if (acs.pointerEvents === 'none' || parseFloat(acs.opacity) < 0.65) return false;
+        if (acs.pointerEvents === 'none' || acs.cursor === 'not-allowed' || parseFloat(acs.opacity) < 0.6) return false;
       }
-      // Meta disabled primary buttons are washed-out light blue (e.g. rgb(138, 189, 245))
+      // Meta disabled primary buttons are washed-out light blue (e.g. rgb(138, 189, 245)) or low-alpha blue
       var rgb = getEffectiveButtonBg(el);
-      if (rgb) {
+      if (rgb && rgb.b > rgb.r + 18 && rgb.b >= 140) {
         if (rgb.a < 0.6) return false;
         if (rgb.b > 195 && rgb.r > 105 && rgb.g > 165) return false;
       }
@@ -3582,52 +3629,70 @@ function wxDownloadTxtFile(filename, lines) {
 
   function setNativeValue(el, value) {
     if (!el) return false;
+    var valStr = String(value == null ? '' : value);
+    var prevVal = String(el.value || '');
     try {
       var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype
         : el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype
         : window.HTMLInputElement.prototype;
       var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-      setter.call(el, value);
-    } catch (e) { try { el.value = value; } catch (e2) {} }
+      setter.call(el, valStr);
+    } catch (e) { try { el.value = valStr; } catch (e2) {} }
     try {
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      var tracker = el._valueTracker;
+      if (tracker && typeof tracker.setValue === 'function') {
+        tracker.setValue(prevVal === valStr ? '' : prevVal);
+      }
+    } catch (e) {}
+    try {
+      el.dispatchEvent(new InputEvent('beforeinput', { data: valStr, inputType: 'insertFromPaste', bubbles: true, cancelable: true }));
+    } catch (e) {}
+    try {
+      el.dispatchEvent(new InputEvent('input', { data: valStr, inputType: 'insertFromPaste', bubbles: true }));
+    } catch (e) {
+      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e2) {}
+    }
+    try {
       el.dispatchEvent(new Event('change', { bubbles: true }));
     } catch (e) {}
-    return true;
+    return String(el.value || '') === valStr;
   }
 
   async function typeText(el, value) {
+    // Instant single-shot direct copy-paste (zero per-character typing!)
     if (!el) return false;
-    try { el.focus(); el.click(); } catch (e) {}
-    setNativeValue(el, '');
-    await sleep(35);
-    for (var i = 0; i < value.length; i++) {
-      var ch = value[i];
-      var done = false;
-      try { done = document.execCommand('insertText', false, ch); } catch (e) { done = false; }
-      if (!done) setNativeValue(el, (el.value || '') + ch);
-      try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-      await sleep(8);
+    var valStr = String(value == null ? '' : value);
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+    setNativeValue(el, valStr);
+    if (String(el.value || '') !== valStr) {
+      try {
+        if (typeof el.select === 'function') el.select();
+        document.execCommand('insertText', false, valStr);
+      } catch (e) {}
+      if (String(el.value || '') !== valStr) setNativeValue(el, valStr);
     }
-    try { el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); } catch (e) {}
-    await sleep(70);
-    return el.value === value;
+    try {
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+      el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      el.blur();
+    } catch (e) {}
+    return String(el.value || '') === valStr;
   }
 
   async function fillField(el, value, label) {
     if (!el) { log(label + ' - field not found'); return false; }
     if (!value) { log(label + ' - value empty'); return false; }
-    try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
-    var isUsername = /username/i.test(label || '');
-    for (var attempt = 1; attempt <= 3; attempt++) {
-      if (isUsername || attempt > 1) await typeText(el, value);
-      else setNativeValue(el, value);
-      await sleep(120);
-      if (el.value === value) return true;
-      await sleep(80);
+    var valStr = String(value);
+    try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      await typeText(el, valStr);
+      await sleep(25);
+      if (String(el.value || '') === valStr) return true;
+      await sleep(35);
     }
     log(label + ' not set - value: ' + (el.value || '(empty)'));
-    return el.value === value;
+    return String(el.value || '') === valStr;
   }
 
   function parseList(text) {
@@ -3678,32 +3743,40 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   // Comprehensive 60+ language dictionaries across all Instagram & Meta Accounts Center screens
-  var USERNAME_WORDS = ['username', 'user name', 'имя пользователя', 'ім\'я користувача', 'імя карыстальніка', 'потребителско име', 'корисничко име', 'пайдаланушы аты', 'foydalanuvchi nomi', 'nombre de usuario', 'nom d\'utilisateur', 'nom d’utilisateur', 'nome de usuário', 'nome de utilizador', 'nome utente', 'benutzername', 'gebruikersnaam', 'nom d\'usuari', 'nume de utilizator', 'nazwa użytkownika', 'uživatelské jméno', 'používateľské meno', 'felhasználónév', 'korisničko ime', 'uporabniško ime', 'naudotojo vardas', 'lietotājvārds', 'kasutajanimi', 'emri i përdoruesit', 'användarnamn', 'brukernavn', 'brugernavn', 'käyttäjänimi', 'käyttäjätunnus', 'notandanafn', 'όνομα χρήστη', 'kullanıcı adı', 'istifadəçi adı', 'მომხმარებლის სახელი', 'օգտանուն', 'اسم المستخدم', 'نام کاربری', 'صارف نام', 'صارف کا نام', 'שם משתמש', 'کارن نوم', 'ইউজারনেম', 'ইউজার', 'ব্যবহারকারীর নাম', 'उपयोगकर्ता नाम', 'यूजरनेम', 'यूज़रनेम', 'यूजर नेम', 'युजरनेम', 'युझरनेम', 'युजर नेम', 'प्रयोगकर्ता नाम', 'प्रयोगकर्ताको नाम', 'प्रयोगकर्ता', 'वापरकर्त्याचे नाव', 'યુઝરનેમ', 'યુઝર', 'ਉਪਭੋਗਤਾ ਨਾਮ', 'பயனர் பெயர்', 'பயனர்', 'యూజర్‌నేమ్', 'యూజర్నేమ్', 'యూజర్', 'ಬಳಕೆದಾರರ ಹೆಸರು', 'ഉപയോക്തൃനാമം', 'පරිශීලක නාමය', 'ବ୍ୟବହାରକାରୀ ନାମ', 'nama pengguna', 'username pengguna', 'pangalan ng user', 'tên người dùng', 'ชื่อผู้ใช้', 'အသုံးပြုသူအမည်', 'ឈ្មោះអ្នកប្រើ', 'ຊື່ຜູ້ໃຊ້', 'ユーザー名', 'ユーザーネーム', '사용자 이름', '用户名', '用戶名稱', '使用者名稱', 'jina la mtumiaji', 'gebruikersnaam', 'የተጠቃሚ ስም', 'хэрэглэгчийн нэр'];
-  var FULLNAME_WORDS = ['full name', 'имя и фамилия', 'название', 'полное имя', 'повне ім\'я', 'поўнае імя', 'пълно име', 'име и презиме', 'толық аты-жөні', 'to‘liq ism', 'to\'liq ism', 'nombre completo', 'nom complet', 'nome completo', 'vollständiger name', 'volledige naam', 'nome e cognome', 'nom complet', 'nume complet', 'imię i nazwisko', 'celé jméno', 'celé meno', 'teljes név', 'puno ime', 'polno ime', 'vardas ir pavardė', 'vārds un uzvārds', 'täisnimi', 'emri i plotë', 'fullständigt namn', 'fullt navn', 'fulde navn', 'koko nimi', 'fullt nafn', 'πλήρες όνομα', 'tam ad', 'ad və soyad', 'სრული სახელი', 'ամբողջական անուն', 'الاسم الكامل', 'الاسم بالكامل', 'الاسم', 'نام کامل', 'مکمل نام', 'שם מלא', 'بشپړ نوم', 'পূর্ণ নাম', 'পুরো নাম', 'पूरा नाम', 'पूर्ण नाव', 'પૂરું નામ', 'ਪੂਰਾ ਨਾਂ', 'முழு பெயர்', 'పూర్తి పేరు', 'ಪೂರ್ಣ ಹೆಸರು', 'മുഴുവൻ പേര്', 'සම්පූර්ණ නම', 'ସମ୍ପୂର୍ଣ୍ଣ ନାମ', 'nama lengkap', 'nama penuh', 'buong pangalan', 'họ và tên', 'ชื่อ-นามสกุล', 'ชื่อเต็ม', 'အမည်အပြည့်အစုံ', 'ឈ្មោះពេញ', 'ຊື່ເຕັມ', 'フルネーム', '氏名', '성명', '전체 이름', '全名', '姓名', 'jina kamili', 'volledige naam', 'ሙሉ ስም', 'бүтэн нэр'];
-  var EMAIL_WORDS = ['mobile number or email', 'email address', 'email', 'мобильный телефон или электронный', 'номер мобильного телефона', 'электронный адрес', 'адрес электронной почты', 'эл. адрес', 'електронна пошта', 'эл. пошта', 'електронна поща', 'е-пошта', 'электрондық пошта', 'elektron pochta', 'correo electrónico', 'número de móvil o correo', 'adresse e-mail', 'e-mail', 'endereço de email', 'número de telemóvel ou email', 'número de celular ou email', 'handynummer oder e-mail', 'e-mail-adresse', 'mobiel nummer of e-mailadres', 'e-mailadres', 'numero di cellulare o e-mail', 'indirizzo e-mail', 'adreça electrònica', 'adresă de e-mail', 'adres e-mail', 'e-mailová adresa', 'e-mail cím', 'broj mobitela ili e-pošta', 'e-poštni naslov', 'el. paštas', 'e-pasta adrese', 'e-posti aadress', 'adresa e email-it', 'e-postadress', 'e-postadresse', 'mobilnummer eller e-mail', 'sähköposti', 'sähköpostiosoite', 'matkapuhelinnumero tai sähköpostiosoite', 'netfang', 'διεύθυνση email', 'e-posta', 'e-poçt', 'ელფოსტა', 'էլ. փոստ', 'البريد الإلكتروني', 'رقم الهاتف المحمول أو البريد الإلكتروني', 'رقم الهاتف أو البريد الإلكتروني', 'البريد الإلكتروني أو رقم الهاتف', 'ایمیل', 'نشانی ایمیل', 'ای میل', 'דוא״ל', 'כתובת דוא״ל', 'برېښنالیک', 'ইমেইল', 'ই-মেইল', 'ইমেইল ঠিকানা', 'ईमेल', 'ई-मेल', 'इमेल', 'मोबाइल नम्बर वा इमेल', 'मोबाइल नम्बर', 'મોબાઇલ નંબર અથવા ઇમેઇલ', 'ઈમેલ', 'ਈਮੇਲ', 'மின்னஞ்சல்', 'ఇమెయిల్', 'ಇಮೇಲ್', 'ഇമെയിൽ', 'විද්‍යුත් තැපෑල', 'ଇମେଲ୍', 'alamat email', 'alamat e-mel', 'nomor ponsel atau email', 'email o numero ng mobile', 'địa chỉ email', 'อีเมล', 'หมายเลขโทรศัพท์มือถือหรืออีเมล', 'အီးမေးလ်', 'អ៊ីមែល', 'ອີເມວ', 'メールアドレス', '携帯電話番号またはメールアドレス', '이메일', '휴대폰 번호 또는 이메일 주소', '电子邮箱', '電子郵件', '手機號碼或電子郵件', 'barua pepe', 'e-posadres', 'ኢሜይል', 'имэйл'];
-  var SEND_SUBMIT_WORDS = ['отправить', 'send', 'submit', 'sign up', 'signup', 'зарегистрироваться', 'создать аккаунт', 'надіслати', 'зареєструватися', 'адправіць', 'изпрати', 'регистрация', 'пошаљи', 'региструј се', 'жіберу', 'тіркелу', 'yuborish', 'ro‘yxatdan o‘tish', 'enviar', 'registrarse', 'envoyer', 's\'inscrire', 's’inscrire', 'cadastrar', 'cadastrar-se', 'registar', 'absenden', 'senden', 'registrieren', 'verzenden', 'registreren', 'invia', 'iscriviti', 'registre-se', 'trimite', 'înscrie-te', 'wyślij', 'zarejestruj się', 'odeslat', 'zaregistrovat se', 'odoslať', 'registrovať sa', 'küldés', 'regisztráció', 'pošalji', 'registriraj se', 'pošlji', 'registriraj se', 'siųsti', 'registruotis', 'sūtīt', 'reģistrēties', 'saada', 'registreeru', 'dërgo', 'regjistrohu', 'skicka', 'registrera dig', 'send inn', 'registrer deg', 'tilmeld dig', 'lähetä', 'rekisteröidy', 'luo tili', 'senda', 'skrá sig', 'αποστολή', 'εγγραφή', 'gönder', 'kaydol', 'göndər', 'qeydiyyatdan keç', 'გაგზავნა', 'რეგისტრაცია', 'ուղարկել', 'գրանցվել', 'إرسال', 'تسجيل', 'التسجيل', 'إنشاء حساب', 'إنشاء حساب جديد', 'ارسال', 'ثبت‌نام', 'بھیجیں', 'سائن اپ', 'שלח', 'הירשם', 'لېږل', 'সাইন আপ', 'জমা দিন', 'পাঠান', 'साइन अप', 'सबमिट', 'भेजें', 'पठाउनुहोस्', 'साइन अप करा', 'સાઇન અપ', 'સબમિટ', 'ਸਾਈਨ ਅੱਪ', 'பதிவு செய்க', 'సైన్ అప్', 'ಸೈನ್ ಅಪ್', 'സൈൻ അപ്പ്', 'ලියාපදිංචි වන්න', 'ସାଇନ୍ ଅପ୍', 'kirim', 'daftar', 'hantar', 'mag-sign up', 'isumite', 'gửi', 'đăng ký', 'ส่ง', 'สมัครใช้งาน', 'ပေးပို့မည်', 'စာရင်းသွင်းမည်', 'ផ្ញើ', 'ចុះឈ្មោះ', 'ສົ່ງ', '送信', '登録する', '보내기', '가입', '提交', '注册', '註冊', '送出', 'tuma', 'jisajili', 'stuur', 'લાગુ કરો', 'ላክ', 'илгээх', 'бүртгүүлэх'];
+  var USERNAME_WORDS = ['username', 'user name', 'имя пользователя', 'ім\'я користувача', 'імя карыстальніка', 'потребителско име', 'корисничко име', 'пайдаланушы аты', 'foydalanuvchi nomi', 'nombre de usuario', 'nom d\'utilisateur', 'nom d’utilisateur', 'nome de usuário', 'nome de utilizador', 'nome utente', 'benutzername', 'gebruikersnaam', 'nom d\'usuari', 'nume de utilizator', 'nazwa użytkownika', 'uživatelské jméno', 'používateľské meno', 'felhasználónév', 'korisničko ime', 'uporabniško ime', 'naudotojo vardas', 'lietotājvārds', 'kasutajanimi', 'emri i përdoruesit', 'användarnamn', 'brukernavn', 'brugernavn', 'käyttäjänimi', 'käyttäjätunnus', 'notandanafn', 'όνομα χρήστη', 'kullanıcı adı', 'istifadəçi adı', 'მომხმარებლის სახელი', 'օգտանուն', 'اسم المستخدم', 'نام کاربری', 'صارف نام', 'صارف کا نام', 'שם משתמש', 'کارن نوم', 'ইউজারনেম', 'ইউজার', 'ব্যবহারকারীর নাম', 'उपयोगकर्ता नाम', 'यूजरनेम', 'यूज़रनेम', 'यूजर नेम', 'युजरनेम', 'युझरनेम', 'युजर नेम', 'प्रयोगकर्ता नाम', 'प्रयोगकर्ताको नाम', 'प्रयोगकर्ता', 'वापरकर्त्याचे नाव', 'યુઝરનેમ', 'યુઝર', 'યુઝર નામ', 'ਉਪਭੋਗਤਾ ਨਾਮ', 'ਯੂਜ਼ਰਨੇਮ', 'ਯੂਜ਼ਰ ਨੇਮ', 'பயனர் பெயர்', 'பயனர்', 'యూజర్‌నేమ్', 'యూజర్నేమ్', 'యూజర్', 'ಬಳಕೆದಾರರ ಹೆಸರು', 'ഉപയോക്തൃനാമം', 'පරිශීලක නාමය', 'ବ୍ୟବହାରକାରୀ ନାମ', 'nama pengguna', 'username pengguna', 'pangalan ng user', 'tên người dùng', 'ชื่อผู้ใช้', 'အသုံးပြုသူအမည်', 'ឈ្មោះអ្នកប្រើ', 'ຊື່ຜູ້ໃຊ້', 'ユーザー名', 'ユーザーネーム', 'ユーザ名', 'ユーザーid', '사용자 이름', '用户名', '用户名称', '用戶名', '用戶名稱', '使用者名稱', '帳號名稱', '账号名称', 'jina la mtumiaji', 'gebruikersnaam', 'የተጠቃሚ ስም', 'хэрэглэгчийн нэр'];
+  var FULLNAME_WORDS = ['full name', 'имя и фамилия', 'название', 'полное имя', 'повне ім\'я', 'поўнае імя', 'пълно име', 'име и презиме', 'толық аты-жөні', 'to‘liq ism', 'to\'liq ism', 'nombre completo', 'nom complet', 'nome completo', 'vollständiger name', 'volledige naam', 'nome e cognome', 'nom complet', 'nume complet', 'imię i nazwisko', 'celé jméno', 'celé meno', 'teljes név', 'puno ime', 'polno ime', 'vardas ir pavardė', 'vārds un uzvārds', 'täisnimi', 'emri i plotë', 'fullständigt namn', 'fullt navn', 'fulde navn', 'koko nimi', 'fullt nafn', 'πλήρες όνομα', 'tam ad', 'ad və soyad', 'სრული სახელი', 'ամբողջական անուն', 'الاسم الكامل', 'الاسم بالكامل', 'الاسم', 'نام کامل', 'مکمل نام', 'שם מלא', 'بشپړ نوم', 'পূর্ণ নাম', 'পুরো নাম', 'पूरा नाम', 'नाम', 'पूर्ण नाव', 'પૂરું નામ', 'નામ', 'ਪੂਰਾ ਨਾਂ', 'முழு பெயர்', 'పూర్తి పేరు', 'ಪೂರ್ಣ ಹೆಸರು', 'മുഴുവൻ പേര്', 'සම්පූර්ණ නම', 'ସମ୍ପୂର୍ଣ୍ଣ ନାମ', 'nama lengkap', 'nama penuh', 'buong pangalan', 'họ và tên', 'ชื่อ-นามสกุล', 'ชื่อเต็ม', 'အမည်အပြည့်အစုံ', 'ឈ្មោះពេញ', 'ຊື່ເຕັມ', 'フルネーム', '氏名', 'お名前', '名前', '성명', '전체 이름', '全名', '姓名', '名字', '完整姓名', '显示名称', '顯示名稱', 'jina kamili', 'volledige naam', 'ሙሉ ስም', 'бүтэн нэр'];
+  var EMAIL_WORDS = ['mobile number or email', 'email address', 'email', 'мобильный телефон или электронный', 'номер мобильного телефона', 'электронный адрес', 'адрес электронной почты', 'эл. адрес', 'електронна пошта', 'эл. пошта', 'електронна поща', 'е-пошта', 'электрондық пошта', 'elektron pochta', 'correo electrónico', 'número de móvil o correo', 'adresse e-mail', 'e-mail', 'endereço de email', 'número de telemóvel ou email', 'número de celular ou email', 'handynummer oder e-mail', 'e-mail-adresse', 'mobiel nummer of e-mailadres', 'e-mailadres', 'numero di cellulare o e-mail', 'indirizzo e-mail', 'adreça electrònica', 'adresă de e-mail', 'adres e-mail', 'e-mailová adresa', 'e-mail cím', 'broj mobitela ili e-pošta', 'e-poštni naslov', 'el. paštas', 'e-pasta adrese', 'e-posti aadress', 'adresa e email-it', 'e-postadress', 'e-postadresse', 'mobilnummer eller e-mail', 'sähköposti', 'sähköpostiosoite', 'matkapuhelinnumero tai sähköpostiosoite', 'netfang', 'διεύθυνση email', 'e-posta', 'e-poçt', 'ელფოსტა', 'էլ. փոստ', 'البريد الإلكتروني', 'رقم الهاتف المحمول أو البريد الإلكتروني', 'رقم الهاتف أو البريد الإلكتروني', 'البريد الإلكتروني أو رقم الهاتف', 'ایمیل', 'نشانی ایمیل', 'ای میل', 'דוא״ל', 'כתובת דוא״ל', 'برېښنالیک', 'ইমেইল', 'ই-মেইল', 'ইমেইল ঠিকানা', 'ईमेल', 'ई-मेल', 'इमेल', 'मोबाइल नंबर या ईमेल', 'मोबाइल नंबर', 'ईमेल पता', 'ईमेल आईडी', 'मोबाइल नम्बर वा इमेल', 'मोबाइल नम्बर', 'મોબાઇલ નંબર અથવા ઇમેઇલ', 'મોબાઇલ નંબર', 'ઇમેઇલ', 'ઈમેલ', 'ਮੋਬਾਈਲ ਨੰਬਰ ਜਾਂ ਈਮੇਲ', 'ਮੋਬਾਈਲ ਨੰਬਰ', 'ਈਮੇਲ', 'மின்னஞ்சல்', 'ఇమెయిల్', 'ಇಮೇಲ್', 'ഇമെയിൽ', 'විද්‍යුත් තැපෑල', 'ଇମେଲ୍', 'alamat email', 'alamat e-mel', 'nomor ponsel atau email', 'email o numero ng mobile', 'địa chỉ email', 'อีเมล', 'หมายเลขโทรศัพท์มือถือหรืออีเมล', 'အီးမေးလ်', 'អ៊ីមែល', 'ອີເມວ', 'メールアドレス', 'メール', '携帯電話番号またはメールアドレス', '携帯電話番号またはメール', '携帯電話またはメールアドレス', '電話番号またはメールアドレス', 'モバイル番号またはメールアドレス', 'メールアドレスまたは電話番号', '이메일', '휴대폰 번호 또는 이메일 주소', '电子邮箱', '电子邮件', '电子邮件地址', '邮箱', '手机号或邮箱', '手机号码或邮箱', '手机号或电子邮箱', '手机号码或电子邮箱', '電子郵件', '電子郵件地址', '電郵', '電郵或手機號碼', '手機號碼或電子郵件', '手機號碼或電郵', '電話號碼或電子郵件', 'barua pepe', 'e-posadres', 'ኢሜይል', 'имэйл'];
+  var SEND_SUBMIT_WORDS = ['отправить', 'send', 'submit', 'sign up', 'signup', 'зарегистрироваться', 'создать аккаунт', 'надіслати', 'зареєструватися', 'адправіць', 'изпрати', 'регистрация', 'пошаљи', 'региструј се', 'жіберу', 'тіркелу', 'yuborish', 'ro‘yxatdan o‘tish', 'enviar', 'registrarse', 'envoyer', 's\'inscrire', 's’inscrire', 'cadastrar', 'cadastrar-se', 'registar', 'absenden', 'senden', 'registrieren', 'verzenden', 'registreren', 'invia', 'iscriviti', 'registre-se', 'trimite', 'înscrie-te', 'wyślij', 'zarejestruj się', 'odeslat', 'zaregistrovat se', 'odoslať', 'registrovať sa', 'küldés', 'regisztráció', 'pošalji', 'registriraj se', 'pošlji', 'registriraj se', 'siųsti', 'registruotis', 'sūtīt', 'reģistrēties', 'saada', 'registreeru', 'dërgo', 'regjistrohu', 'skicka', 'registrera dig', 'send inn', 'registrer deg', 'tilmeld dig', 'lähetä', 'rekisteröidy', 'luo tili', 'senda', 'skrá sig', 'αποστολή', 'εγγραφή', 'gönder', 'kaydol', 'göndər', 'qeydiyyatdan keç', 'გაგზავნა', 'რეგისტრაცია', 'ուղարկել', 'գրանցվել', 'إرسال', 'تسجيل', 'التسجيل', 'إنشاء حساب', 'إنشاء حساب جديد', 'ارسال', 'ثبت‌نام', 'بھیجیں', 'سائن اپ', 'שלח', 'הירשם', 'لېږل', 'साइन अप', 'साइन अप करें', 'सबमिट', 'सबमिट करें', 'जमा करें', 'रजिस्टर करें', 'आगे बढ़ें', 'आगे', 'जारी रखें', 'भेजें', 'पठाउनुहोस्', 'साइन अप करा', 'સાઇન અપ', 'સાઇન અપ કરો', 'સબમિટ', 'સબમિટ કરો', 'આગળ', 'ચાલુ રાખો', 'મોકલો', 'નોંધણી કરો', 'નવું એકાઉન્ટ બનાવો', 'ਸਾਈਨ ਅੱਪ', 'ਸਾਈਨ ਅੱਪ ਕਰੋ', 'ਜਮ੍ਹਾਂ ਕਰੋ', 'ਸਬਮਿਟ ਕਰੋ', 'ਸਬਮਿਟ', 'ਭੇਜੋ', 'பதிவு செய்க', 'సైన్ అప్', 'ಸೈನ್ ಅಪ್', 'സൈൻ അപ്പ്', 'ලියාපදිංචි වන්න', 'ସାଇନ୍ ଅପ୍', 'kirim', 'daftar', 'hantar', 'mag-sign up', 'isumite', 'siguiente', 'continuar', 'gửi', 'đăng ký', 'ส่ง', 'สมัครใช้งาน', 'ပေးပို့မည်', 'စာရင်းသွင်းမည်', 'ផ្ញើ', 'ចុះឈ្មោះ', 'ສົ່ງ', '送信', '送信する', '登録する', '登録', '新規登録', 'サインアップ', 'アカウントを作成', '次へ', '続行', '作成', '作成する', '登録して次へ', '無料で登録', '보내기', '가입', '提交', '注册', '註冊', '送出', '下一步', '继续', '繼續', '立即注册', '立即註冊', '创建账户', '建立帳號', '建立帳戶', '确认', '確認', 'tuma', 'jisajili', 'stuur', 'લાગુ કરો', 'ላክ', 'илгээх', 'бүртгүүлэх'];
   var DOB_PLACEHOLDER_WORDS = ['день', 'месяц', 'год', 'day', 'month', 'year', 'місяць', 'рік', 'дзень', 'год', 'ден', 'месец', 'година', 'дан', 'күн', 'ай', 'жыл', 'kun', 'oy', 'yil', 'día', 'dia', 'mes', 'mês', 'año', 'ano', 'jour', 'mois', 'année', 'an', 'tag', 'monat', 'jahr', 'giorno', 'mese', 'anno', 'dag', 'maand', 'jaar', 'zi', 'lună', 'an', 'dzień', 'miesiąc', 'rok', 'den', 'měsíc', 'deň', 'mesiac', 'nap', 'hónap', 'év', 'dan', 'mjesec', 'mesec', 'leto', 'diena', 'mėnuo', 'metai', 'mēnesis', 'gads', 'päev', 'kuu', 'aasta', 'ditë', 'muaj', 'vit', 'månad', 'år', 'måned', 'päivä', 'kuukausi', 'vuosi', 'dagur', 'mánuður', 'ár', 'ημέρα', 'μήνας', 'έτος', 'gün', 'ay', 'yıl', 'il', 'დღე', 'თვე', 'წელი', 'օր', 'ամիս', 'տարի', 'اليوم', 'الشهر', 'السنة', 'يوم', 'شهر', 'سنة', 'روز', 'ماه', 'سال', 'دن', 'ماہ', 'مہینہ', 'יום', 'חודש', 'שנה', 'ورځ', 'میاشت', 'کال', 'দিন', 'মাস', 'বছর', 'সাল', 'दिन', 'महीना', 'महिना', 'साल', 'वर्ष', 'दिवस', 'દિવસ', 'મહિનો', 'વર્ષ', 'ਦਿਨ', 'ਮਹੀਨਾ', 'ਸਾਲ', 'நாள்', 'மாதம்', 'ஆண்டு', 'రోజు', 'నెల', 'సంవత్సరం', 'ದಿನ', 'ತಿಂಗಳು', 'ವರ್ಷ', 'ദിവസം', 'മാസം', 'വർഷം', 'දිනය', 'මාසය', 'වර්ෂය', 'hari', 'bulan', 'tahun', 'araw', 'buwan', 'taon', 'ngày', 'tháng', 'năm', 'วัน', 'เดือน', 'ปี', 'ရက်', 'လ', 'နှစ်', 'ថ្ងៃ', 'ខែ', 'ឆ្នាំ', 'ວັນ', 'ເດືອນ', 'ປີ', '日', '月', '年', '일', '월', '년', 'siku', 'mwezi', 'mwaka', 'ቀን', 'ወር', 'ዓመት', 'өдөр', 'сар', 'жил'];
   var JANUARY_WORDS = ['январь', 'января', 'січень', 'січня', 'студзень', 'януари', 'јануар', 'қаңтар', 'yanvar', 'january', 'jan', 'enero', 'ene', 'janeiro', 'janvier', 'januar', 'jänner', 'gennaio', 'januari', 'gener', 'ianuarie', 'styczeń', 'stycznia', 'leden', 'ledna', 'január', 'siječanj', 'siječnja', 'sausis', 'sausio', 'janvāris', 'jaanuar', 'janar', 'tammikuu', 'janúar', 'ιανουάριος', 'ιανουαρίου', 'ocak', 'იანვარი', 'հունվար', 'يناير', 'كانون الثاني', 'ژانویه', 'جنوری', 'ינואר', 'جنوري', 'জানুয়ারি', 'জানুয়ারী', 'जनवरी', 'जानेवारी', 'જાન્યુઆરી', 'ਜਨਵਰੀ', 'ஜனவரி', 'జనవరి', 'ಜನವರಿ', 'ജനുവരി', 'ජනවාරි', 'ଜାନୁଆରୀ', 'enero', 'tháng 1', 'tháng một', 'มกราคม', 'ဇန်နဝါရီ', 'មករា', 'ມັງກອນ', '1月', '１月', '1월', '一月', 'januari', 'januarie', 'ጃንዋሪ', '1-р сар', 'нэгдүгээр сар'];
   var START_BTN_WORDS = ['начать', 'get started', 'start', 'почати', 'пачаць', 'започване', 'започни', 'започни', 'почни', 'бастау', 'boshlash', 'empezar', 'comenzar', 'commencer', 'démarrer', 'começar', 'iniciar', 'los geht\'s', 'los geht’s', 'erste schritte', 'starten', 'aan de slag', 'inizia', 'començar', 'începe', 'rozpocznij', 'zacznij', 'začít', 'začať', 'kezdés', 'kezdjük el', 'započni', 'začni', 'pradėti', 'sākt', 'alusta', 'fillo', 'kom igång', 'kom i gang', 'aloita', 'hefjast handa', 'έναρξη', 'ξεκινήστε', 'başla', 'başlayın', 'başlamaq', 'დაწყება', 'սկսել', 'البدء', 'بدء', 'ابدأ', 'شروع', 'شروع کنید', 'شروع کریں', 'התחל', 'پیل', 'শুরু করুন', 'शुरू करें', 'सुरु गर्नुहोस्', 'सुरू करा', 'શરૂ કરો', 'ਸ਼ੁਰੂ ਕਰੋ', 'தொடங்கு', 'ప్రారంభించండి', 'ಪ್ರಾರಂಭಿಸಿ', 'ആരംഭിക്കുക', 'ආරම්භ කරන්න', 'ଆରମ୍ଭ କରନ୍ତୁ', 'mulai', 'mula', 'magsimula', 'bắt đầu', 'เริ่มต้น', 'เริ่มใช้งาน', 'စတင်မည်', 'ចាប់ផ្ដើម', 'ເລີ່ມຕົ້ນ', '始める', 'スタート', '시작하기', '시작', '开始', '開始', '開始使用', 'anza', 'begin', 'ጀምር', 'эхлэх'];
-  var CONTINUE_NEXT_WORDS = ['продолжить', 'далее', 'подтвердить', 'continue', 'next', 'confirm', 'submit', 'ok', 'продовжити', 'далі', 'підтвердити', 'працягнуць', 'далей', 'продължи', 'напред', 'потвърди', 'настави', 'даље', 'потврди', 'жалғастыру', 'келесі', 'растау', 'davom etish', 'keyingi', 'tasdiqlash', 'continuar', 'siguiente', 'confirmar', 'continuer', 'suivant', 'confirmer', 'avançar', 'próximo', 'weiter', 'fortfahren', 'bestätigen', 'doorgaan', 'volgende', 'bevestigen', 'continua', 'avanti', 'conferma', 'continua', 'següent', 'continuă', 'înainte', 'confirmă', 'kontynuuj', 'dalej', 'potwierdź', 'pokračovat', 'další', 'potvrdit', 'pokračovať', 'ďalej', 'potvrdiť', 'tovább', 'folytatás', 'megerősítés', 'nastavi', 'dalje', 'potvrdi', 'nadaljuj', 'naprej', 'tęsti', 'kitas', 'patvirtinti', 'turpināt', 'tālāk', 'apstiprināt', 'jätka', 'edasi', 'kinnita', 'vazhdo', 'tjetra', 'konfirmo', 'fortsätt', 'nästa', 'bekräfta', 'fortsett', 'neste', 'bekreft', 'fortsæt', 'næste', 'bekræft', 'jatka', 'seuraava', 'vahvista', 'halda áfram', 'áfram', 'συνέχεια', 'επόμενο', 'επιβεβαίωση', 'devam et', 'devam', 'ileri', 'onayla', 'davam et', 'növbəti', 'təsdiqlə', 'გაგრძელება', 'შემდეგი', 'დადასტურება', 'շարունակել', 'հաջորդը', 'հաստատել', 'متابعة', 'التالي', 'تأكيد', 'ادامه', 'بعدی', 'تأیید', 'جاری رکھیں', 'اگلا', 'تصدیق کریں', 'המשך', 'הבא', 'אשר', 'دوام ورکړئ', 'পরবর্তী', 'চালিয়ে যান', 'চালিয়ে যান', 'নিশ্চিত করুন', 'जारी रखें', 'आगे', 'अगला', 'पुष्टि करें', 'जारी राख्नुहोस्', 'अर्को', 'पुढे सुरू ठेवा', 'पुढे', 'ચાલુ રાખો', 'આગળ', 'ਜਾਰੀ ਰੱਖੋ', 'ਅੱਗੇ', 'தொடரவும்', 'அடுத்து', 'కొనసాగించు', 'తదుపరి', 'ಮುಂದುವರಿಸಿ', 'ಮುಂದೆ', 'തുടരുക', 'അടുത്തത്', 'ඉදිරියට යන්න', 'ඊළඟ', 'ଜାରି ରଖନ୍ତୁ', 'lanjutkan', 'lanjut', 'berikutnya', 'konfirmasi', 'teruskan', 'seterusnya', 'magpatuloy', 'susunod', 'kumpirmahin', 'tiếp tục', 'tiếp', 'xác nhận', 'ดำเนินการต่อ', 'ถัดไป', 'ยืนยัน', 'ဆက်လုပ်မည်', 'ရှေ့သို့', 'បន្ត', 'បន្ទាប់', 'ສືບຕໍ່', '次へ', '続行', '確認', '계속', '다음', '확인', '继续', '下一步', '确认', '繼續', '確認', 'endelea', 'inayofuata', 'gaan voort', 'volgende', 'ቀጥል', 'үргэлжлүүлэх', 'дараах'];
-  var EXCLUDE_SECONDARY_WORDS = ['не получил', 'didn\'t get', 'didn’t get', 'did not get', 'resend', 'новый код', 'new code', 'already have', 'у меня уже', 'назад', 'back', 'отмена', 'cancel', 'скачать', 'download', 'не прийшов', 'отримати новий код', 'у мене вже є', 'назад', 'скасувати', 'no recibí', 'reenviar', 'nuevo código', 'ya tengo', 'volver', 'atrás', 'cancelar', 'je n\'ai pas reçu', 'renvoyer', 'nouveau code', 'j\'ai déjà', 'retour', 'annuler', 'não recebi', 'reenviar', 'novo código', 'já tenho', 'voltar', 'cancelar', 'nicht erhalten', 'erneut senden', 'neuer code', 'habe bereits', 'zurück', 'abbrechen', 'non ho ricevuto', 'invia di nuovo', 'nuovo codice', 'ho già', 'indietro', 'annulla', 'niet ontvangen', 'opnieuw verzenden', 'nieuwe code', 'heb al', 'terug', 'annuleren', 'nie otrzymałem', 'wyślij ponownie', 'nowy kod', 'mam już', 'wstecz', 'anuluj', 'kodu almadım', 'tekrar gönder', 'yeni kod', 'zaten hesabım', 'geri', 'iptal', 'tidak menerima', 'kirim ulang', 'kode baru', 'sudah punya', 'kembali', 'batal', 'لم أتلق', 'إعادة إرسال', 'رمز جديد', 'لدي حساب بالفعل', 'رجوع', 'إلغاء', 'دریافت نکردم', 'ارسال مجدد', 'کد جدید', 'بازگشت', 'لغو', 'کوڈ نہیں ملا', 'دوبارہ بھیجیں', 'نیا کوڈ', 'واپس', 'منسوخ', 'কোড পাইনি', 'পুনরায় পাঠান', 'নতুন কোড', 'ইতিমধ্যে', 'পিছনে', 'বাতিল', 'कोड नहीं मिला', 'फिर से भेजें', 'नया कोड', 'वापस', 'रद्द करें', 'không nhận được', 'gửi lại', 'mã mới', 'quay lại', 'hủy', 'ไม่ได้รับรหัส', 'ส่งอีกครั้ง', 'รหัสใหม่', 'ย้อนกลับ', 'ยกเลิก', 'コードが届かない', '再送信', '新しいコード', '戻る', 'キャンセル', '코드를 받지 못했습니다', '다시 보내기', '새 코드', '뒤로', '취소', '没有收到', '重新发送', '新验证码', '返回', '取消', '沒有收到', '重新傳送', '新驗證碼', 'fick inte', 'skicka igen', 'ny kod', 'tillbaka', 'avbryt', 'fikk ikke', 'send på nytt', 'ny kode', 'tilbake', 'modtog ikke', 'send igen', 'tilbage', 'annuller', 'en saanut', 'lähetä uudelleen', 'uusi koodi', 'takaisin', 'peruuta', 'nu am primit', 'retrimite', 'cod nou', 'înapoi', 'anulează', 'nedostal jsem', 'poslat znovu', 'nový kód', 'zpět', 'zrušit', 'nedostal som', 'odoslať znova', 'späť', 'zrušiť', 'nem kaptam', 'újraküldés', 'új kód', 'vissza', 'mégse', 'δεν έλαβα', 'αποστολή ξανά', 'νέος κωδικός', 'πίσω', 'ακύρωση', 'tidak terima', 'hantar semula', 'kod baharu', 'hindi natanggap', 'ipadala muli', 'bagong code', 'bumalik', 'kanselahin', 'לא קיבלתי', 'שלח שוב', 'קוד חדש', 'חזור', 'ביטול', 'не получих', 'изпрати отново', 'нов код', 'отказ', 'nisam dobio', 'pošalji ponovno', 'novi kod', 'natrag', 'odustani', 'нисам добио', 'пошаљи поново', 'нови код', 'назад', 'откажи', 'নেপালে', 'पुनः पठाउनुहोस्', 'नयाँ कोड', 'फिर्ता', 'रद्द गर्नुहोस्', 'मिळाला नाही', 'पुन्हा पाठवा', 'नवीन कोड', 'मागे', 'रद्द करा', 'મળ્યો નથી', 'ફરીથી મોકલો', 'નવો કોડ', 'પાછળ', 'રદ કરો', 'ਨਹੀਂ ਮਿਲਿਆ', 'ਦੁਬਾਰਾ ਭੇਜੋ', 'ਨਵਾਂ ਕੋਡ', 'ਪਿੱਛੇ', 'ਰੱਦ ਕਰੋ', 'கிடைக்கவில்லை', 'மீண்டும் அனுப்பு', 'புதிய குறியீடு', 'பின்னால்', 'ரத்து செய்', 'రాలేదు', 'మళ్లీ పంపు', 'కొత్త కోడ్', 'వెనుకకు', 'రద్దు చేయి', 'ಸಿಗಲಿಲ್ಲ', 'ಮತ್ತೆ ಕಳುಹಿಸಿ', 'ಹೊಸ ಕೋಡ್', 'ಹಿಂದೆ', 'ರದ್ದುಮಾಡಿ', 'ലഭിച്ചില്ല', 'വീണ്ടും അയയ്ക്കുക', 'പുതിയ കോഡ്', 'പിന്നിലേക്ക്', 'റദ്ദാക്കുക', 'ලැබුණේ නැත', 'නැවත යවන්න', 'නව කේතය', 'ආපසු', 'අවලංගු කරන්න', 'মিলিলানি', 'ପୁଣି ପଠান্তୁ', 'ନୂଆ କୋଡ୍', 'ପଛକୁ', 'বাতিল କରନ୍ତୁ'];
-  var DONE_BTN_WORDS = ['готово', 'done', 'finish', 'finished', 'complete', 'completed', 'завершити', 'гатова', 'завършено', 'заврши', 'дайын', 'tayyor', 'bajarildi', 'listo', 'hecho', 'finalizar', 'terminar', 'terminé', 'terminer', 'fini', 'concluído', 'pronto', 'fertig', 'abschließen', 'klaar', 'gereed', 'voltooien', 'fine', 'fatto', 'fet', 'gata', 'finalizat', 'gotowe', 'zakończ', 'hotovo', 'dokončit', 'dokončiť', 'kész', 'dovršeno', 'končano', 'atlikta', 'pabeigts', 'gatavs', 'valmis', 'u krye', 'klar', 'färdig', 'ferdig', 'færdig', 'lokið', 'τέλος', 'ολοκλήρωση', 'tamam', 'bitti', 'bitdi', 'მზადაა', 'დასრულება', 'պատրաստ է', 'ավարտել', 'تم', 'انتهاء', 'تمام', 'انجام شد', 'ہو گیا', 'مکمل', 'סיום', 'בוצע', 'بشپړ شو', 'সম্পন্ন', 'শেষ', 'হয়েছে', 'হয়েছে', 'हो गया', 'पूर्ण', 'सम्पन्न', 'पूर्ण झाले', 'પૂર્ણ', 'ਹੋ ਗਿਆ', 'முடிந்தது', 'పూర్తయింది', 'ಮುಗಿದಿದೆ', 'പൂർത്തിയായി', 'අවසන්', 'ସମାପ୍ତ', 'selesai', 'siap', 'tapos na', 'xong', 'hoàn tất', 'เสร็จสิ้น', 'เสร็จแล้ว', 'ပြီးပြီ', 'រួចរាល់', 'ສຳເລັດ', '完了', '완료', '完成', 'imemalizika', 'tayari', 'ተጠናቋል', 'дууссан', 'бэлэн'];
+  var CONTINUE_NEXT_WORDS = ['продолжить', 'далее', 'подтвердить', 'continue', 'next', 'confirm', 'submit', 'ok', 'продовжити', 'далі', 'підтвердити', 'працягнуць', 'далей', 'продължи', 'напред', 'потвърди', 'настави', 'даље', 'потврди', 'жалғастыру', 'келесі', 'растау', 'davom etish', 'keyingi', 'tasdiqlash', 'continuar', 'siguiente', 'confirmar', 'continuer', 'suivant', 'confirmer', 'avançar', 'próximo', 'weiter', 'fortfahren', 'bestätigen', 'doorgaan', 'volgende', 'bevestigen', 'continua', 'avanti', 'conferma', 'continua', 'següent', 'continuă', 'înainte', 'confirmă', 'kontynuuj', 'dalej', 'potwierdź', 'pokračovat', 'další', 'potvrdit', 'pokračovať', 'ďalej', 'potvrdiť', 'tovább', 'folytatás', 'megerősítés', 'nastavi', 'dalje', 'potvrdi', 'nadaljuj', 'naprej', 'tęsti', 'kitas', 'patvirtinti', 'turpināt', 'tālāk', 'apstiprināt', 'jätka', 'edasi', 'kinnita', 'vazhdo', 'tjetra', 'konfirmo', 'fortsätt', 'nästa', 'bekräfta', 'fortsett', 'neste', 'bekreft', 'fortsæt', 'næste', 'bekræft', 'jatka', 'seuraava', 'vahvista', 'halda áfram', 'áfram', 'συνέχεια', 'επόμενο', 'επιβεβαίωση', 'devam et', 'devam', 'ileri', 'onayla', 'davam et', 'növbəti', 'təsdiqlə', 'გაგრძელება', 'შემდეგი', 'დადასტურება', 'շարունակել', 'հաջորդը', 'հաստատել', 'متابعة', 'التالي', 'تأكيد', 'ادامه', 'بعدی', 'تأیید', 'جاری رکھیں', 'اگلا', 'تصدیق کریں', 'המשך', 'הבא', 'אשר', 'دوام ورکړئ', 'পরবর্তী', 'চালিয়ে যান', 'চালিয়ে যান', 'নিশ্চিত করুন', 'जारी रखें', 'आगे', 'आगे बढ़ें', 'आगे बढें', 'अगला', 'पुष्टि करें', 'ठीक है', 'जारी राख्नुहोस्', 'अर्को', 'पुढे सुरू ठेवा', 'पुढे', 'ચાલુ રાખો', 'આગળ', 'આગળ વધો', 'પુષ્ટિ કરો', 'ઠીક છે', 'ਜਾਰੀ ਰੱਖੋ', 'ਅੱਗੇ', 'தொடரவும்', 'அடுத்து', 'కొనసాగించు', 'తదుపరి', 'ಮುಂದುವರಿಸಿ', 'ಮುಂದೆ', 'തുടരുക', 'അടുത്തത്', 'ඉදිරියට යන්න', 'ඊළඟ', 'ଜାରି ରଖନ୍ତୁ', 'lanjutkan', 'lanjut', 'berikutnya', 'konfirmasi', 'teruskan', 'seterusnya', 'magpatuloy', 'susunod', 'kumpirmahin', 'tiếp tục', 'tiếp', 'xác nhận', 'ดำเนินการต่อ', 'ถัดไป', 'ยืนยัน', 'ဆက်လုပ်မည်', 'ရှေ့သို့', 'បន្ត', 'បន្ទាប់', 'ສືບຕໍ່', '次へ', '次へ進む', '続行', '続ける', '確認', '同意する', '계속', '다음', '확인', '继续', '下一步', '确认', '繼續', '確認', 'endelea', 'inayofuata', 'gaan voort', 'volgende', 'ቀጥል', 'үргэлжлүүлэх', 'дараах', 'got it', 'ok, got it', 'okay, got it', 'понятно', 'хорошо, понятно', 'зрозуміло', 'зразумела', 'разбрах', 'entendido', 'vale, entendido', 'c\'est compris', 'c’est compris', 'compris', 'entendi', 'ok, entendi', 'verstanden', 'alles klar', 'ok, verstanden', 'ho capito', 'capito', 'begrepen', 'ik snap het', 'rozumiem', 'ok, rozumiem', 'anladım', 'tamam, anladım', 'mengerti', 'paham', 'sudah paham', 'হ্যাঁ, বুঝেছি', 'বুঝেছি', 'ঠিক আছে, বুঝেছি', 'समझ गया', 'समझ गई', 'ठीक है, समझ गया', 'حسناً، فهمت', 'فهمت', 'متوجه شدم', 'فهمیدم', 'سمجھ گیا', 'הבנתי', 'đã hiểu', 'tôi hiểu', 'เข้าใจแล้ว', 'รับทราบ', 'わかりました', '了解', '이해했습니다', '알겠어요', '확인했습니다', '知道了', '明白了', '我知道了', '好的，知道了', 'rozumím', 'rozumiem', 'am înțeles', 'értem', 'κατάλαβα', 'jag förstår', 'förstått', 'forstått', 'forstået', 'selvä', 'ymmärretty', 'razumijem', 'разумем', 'razumem', 'entesos', 'entès', 'sain aru', 'sapratu', 'supratau', 'kuptova', 'skil', 'ek verstaan', 'nimeelewa', 'түсіндім', 'tushundim', 'başa düşdüm', 'გასაგებია', 'հասկացա', 'समजले', 'बुझें', 'સમજાઈ ગયું', 'ਸਮਝ ਗਿਆ', 'புரிந்தது', 'అర్థమైంది', 'ಅರ್ಥವಾಯಿತು', 'മനസ്സിലായി', 'තේරුණා', 'ବୁଝିପାରିଲି', 'နားလည်ပါပြီ', 'យល់ហើយ', 'ເຂົ້າໃຈແລ້ວ', 'ገባኝ', 'ойлголоо'];
+  var EXCLUDE_SECONDARY_WORDS = ['не получил', 'didn\'t get', 'didn’t get', 'did not get', 'resend', 'новый код', 'new code', 'already have', 'у меня уже', 'назад', 'back', 'отмена', 'cancel', 'скачать', 'download', 'не прийшов', 'отримати новий код', 'у мене вже є', 'назад', 'скасувати', 'no recibí', 'reenviar', 'nuevo código', 'ya tengo', 'volver', 'atrás', 'cancelar', 'je n\'ai pas reçu', 'renvoyer', 'nouveau code', 'j\'ai déjà', 'retour', 'annuler', 'não recebi', 'reenviar', 'novo código', 'já tenho', 'voltar', 'cancelar', 'nicht erhalten', 'erneut senden', 'neuer code', 'habe bereits', 'zurück', 'abbrechen', 'non ho ricevuto', 'invia di nuovo', 'nuovo codice', 'ho già', 'indietro', 'annulla', 'niet ontvangen', 'opnieuw verzenden', 'nieuwe code', 'heb al', 'terug', 'annuleren', 'nie otrzymałem', 'wyślij ponownie', 'nowy kod', 'mam już', 'wstecz', 'anuluj', 'kodu almadım', 'tekrar gönder', 'yeni kod', 'zaten hesabım', 'geri', 'iptal', 'tidak menerima', 'kirim ulang', 'kode baru', 'sudah punya', 'kembali', 'batal', 'لم أتلق', 'إعادة إرسال', 'رمز جديد', 'لدي حساب بالفعل', 'رجوع', 'إلغاء', 'دریافت نکردم', 'ارسال مجدد', 'کد جدید', 'بازگشت', 'لغو', 'کوڈ نہیں ملا', 'دوبارہ بھیجیں', 'نیا کوڈ', 'واپس', 'منسوخ', 'কোড পাইনি', 'পুনরায় পাঠান', 'নতুন কোড', 'ইতিমধ্যে', 'পিছনে', 'বাতিল', 'कोड नहीं मिला', 'फिर से भेजें', 'नया कोड', 'वापस', 'रद्द करें', 'không nhận được', 'gửi lại', 'mã mới', 'quay lại', 'hủy', 'ไม่ได้รับรหัส', 'ส่งอีกครั้ง', 'รหัสใหม่', 'ย้อนกลับ', 'ยกเลิก', 'コードが届かない', '再送信', '新しいコード', '戻る', 'キャンセル', 'すでにアカウントを持っている', 'アカウントをお持ち', '코드를 받지 못했습니다', '다시 보내기', '새 코드', '뒤로', '취소', '没有收到', '重新发送', '新验证码', '返回', '取消', '沒有收到', '重新傳送', '新驗證碼', 'fick inte', 'skicka igen', 'ny kod', 'tillbaka', 'avbryt', 'fikk ikke', 'send på nytt', 'ny kode', 'tilbake', 'modtog ikke', 'send igen', 'tilbage', 'annuller', 'en saanut', 'lähetä uudelleen', 'uusi koodi', 'takaisin', 'peruuta', 'nu am primit', 'retrimite', 'cod nou', 'înapoi', 'anulează', 'nedostal jsem', 'poslat znovu', 'nový kód', 'zpět', 'zrušit', 'nedostal som', 'odoslať znova', 'späť', 'zrušiť', 'nem kaptam', 'újraküldés', 'új kód', 'vissza', 'mégse', 'δεν έλαβα', 'αποστολή ξανά', 'νέος κωδικός', 'πίσω', 'ακύρωση', 'tidak terima', 'hantar semula', 'kod baharu', 'hindi natanggap', 'ipadala muli', 'bagong code', 'bumalik', 'kanselahin', 'לא קיבלתי', 'שלח שוב', 'קוד חדש', 'חזור', 'ביטול', 'не получих', 'изпрати отново', 'нов код', 'отказ', 'nisam dobio', 'pošalji ponovno', 'novi kod', 'natrag', 'odustani', 'нисам добио', 'пошаљи поново', 'нови код', 'назад', 'откажи', 'নেপালে', 'पुनः पठाउनुहोस्', 'नयाँ कोड', 'फिर्ता', 'रद्द गर्नुहोस्', 'मिळाला नाही', 'पुन्हा पाठवा', 'नवीन कोड', 'मागे', 'रद्द करा', 'મળ્યો નથી', 'ફરીથી મોકલો', 'નવો કોડ', 'પાછળ', 'રદ કરો', 'ਨਹੀਂ ਮਿਲਿਆ', 'ਦੁਬਾਰਾ ਭੇਜੋ', 'ਨਵਾਂ ਕੋਡ', 'ਪਿੱਛੇ', 'ਰੱਦ ਕਰੋ', 'ਮੇਰਾ ਪਹਿਲਾਂ ਤੋਂ ਅਕਾਊਂਟ ਹੈ', 'ਪਹਿਲਾਂ ਤੋਂ ਅਕਾਊਂਟ', 'கிடைக்கவில்லை', 'மீண்டும் அனுப்பு', 'புதிய குறியீடு', 'பின்னால்', 'ரத்து செய்', 'రాలేదు', 'మళ్లీ పంపు', 'కొత్త కోడ్', 'వెనుకకు', 'రద్దు చేయి', 'ಸಿಗಲಿಲ್ಲ', 'ಮತ್ತೆ ಕಳುಹಿಸಿ', 'ಹೊಸ ಕೋಡ್', 'ಹಿಂದೆ', 'ರದ್ದುಮಾಡಿ', 'ലഭിച്ചില്ല', 'വീണ്ടും അയയ്ക്കുക', 'പുതിയ കോഡ്', 'പിന്നിലേക്ക്', 'റദ്ദാക്കുക', 'ලැබුණේ නැත', 'නැවත යවන්න', 'නව කේතය', 'ආපසු', 'අවලංගු කරන්න', 'মিলিলানি', 'ପୁଣି ପଠାନ୍ତୁ', 'ନୂଆ କୋଡ୍', 'ପଛକୁ', 'বাতিল କରନ୍ତୁ'];
+  var DONE_BTN_WORDS = ['готово', 'done', 'finish', 'finished', 'complete', 'completed', 'завершити', 'гатова', 'завършено', 'заврши', 'дайын', 'tayyor', 'bajarildi', 'listo', 'hecho', 'finalizar', 'terminar', 'terminé', 'terminer', 'fini', 'concluído', 'pronto', 'fertig', 'abschließen', 'klaar', 'gereed', 'voltooien', 'fine', 'fatto', 'fet', 'gata', 'finalizat', 'gotowe', 'zakończ', 'hotovo', 'dokončit', 'dokončiť', 'kész', 'dovršeno', 'končano', 'atlikta', 'pabeigts', 'gatavs', 'valmis', 'u krye', 'klar', 'färdig', 'ferdig', 'færdig', 'lokið', 'τέλος', 'ολοκλήρωση', 'tamam', 'bitti', 'bitdi', 'მზადაა', 'დასრულება', 'պատրաստ է', 'ավարտել', 'تم', 'انتهاء', 'تمام', 'انجام شد', 'ہو گیا', 'مکمل', 'סיום', 'בוצע', 'بشپړ شو', 'সম্পন্ন', 'শেষ', 'হয়েছে', 'হয়েছে', 'हो गया', 'पूर्ण', 'संपन्न', 'सम्पन्न', 'समाप्त', 'पूर्ण झाले', 'પૂર્ણ', 'થઈ ગયું', 'સમાપ્ત', 'પૂરું થયું', 'ਹੋ ਗਿਆ', 'முடிந்தது', 'పూర్తయింది', 'ಮುಗಿದಿದೆ', 'പൂർത്തിയായി', 'අවසන්', 'ସମାପ୍ତ', 'selesai', 'siap', 'tapos na', 'xong', 'hoàn tất', 'เสร็จสิ้น', 'เสร็จแล้ว', 'ပြီးပြီ', 'រួចរាល់', 'ສຳເລັດ', '完了', '終了', '완료', '完成', 'imemalizika', 'tayari', 'ተጠናቋል', 'дууссан', 'бэлэн'];
   var TWO_FA_DONE_PHRASES = ['двухфакторная аутентификация настроена', 'аутентификация настроена', 'аутентификация включена', 'двофакторну автентифікацію ввімкнено', 'двофакторну автентифікацію налаштовано', 'двухфактарная аўтэнтыфікацыя ўключана', 'двухфактарная аўтэнтыфікацыя наладжана', 'two-factor authentication is on', 'two-factor authentication is now on', 'two-factor authentication is set up', 'two-factor authentication is turned on', 'you have turned on two-factor authentication', 'autenticación en dos pasos está activada', 'la autenticación en dos pasos está activada', 'authentification à deux facteurs est activée', 'autenticação de dois fatores está ativada', 'autenticação de dois fatores ativada', 'zweistufige authentifizierung ist aktiviert', 'autenticazione a due fattori è attiva', 'tweestapsverificatie is ingeschakeld', 'uwierzytelnianie dwuskładnikowe jest włączone', 'iki faktörlü kimlik doğrulaması açık', 'iki faktörlü kimlik doğrulama açık', 'autentikasi dua faktor aktif', 'تم تشغيل المصادقة الثنائية', 'تم إعداد المصادقة الثنائية', 'المصادقة الثنائية قيد التشغيل', 'احراز هویت دو مرحله‌ای روشن است', 'احراز هویت دومرحله‌ای فعال است', 'دو عنصری توثیق آن ہے', 'دوه مرحله‌ییز تصدیق فعال دی', 'אימות דו-שלבי מופעל', 'টু-ফ্যাক্টর অথেনটিকেশন চালু আছে', 'टू-फैक्टर ऑथेंटिकेशन चालू है', 'xác thực 2 yếu tố đang bật', 'xác thực hai yếu tố đã bật', 'เปิดใช้งานการยืนยันตัวตนแบบสองชั้นแล้ว', 'การยืนยันตัวตนแบบสองชั้นเปิดอยู่', '二段階認証がオンになりました', '2段階認証がオンになっています', '2段階認証はオンになっています', '2단계 인증이 설정되었습니다', '2단계 인증이 켜져 있습니다', '双重验证已开启', '雙重驗證已開啟', 'dvoufázové ověřování je zapnuté', 'dvojfaktorové overenie je zapnuté', 'autentificarea cu doi factori este activată', 'ο έλεγχος ταυτότητας δύο παραγόντων είναι ενεργός', 'tvåfaktorsautentisering är på', 'to-faktor-autentisering er på', 'tofaktorautentisering er på', 'tofaktorgodkendelse er slået til', 'kaksivaiheinen todennus on käytössä', 'kétfaktoros hitelesítés be van kapcsolva', 'pengesahan dua faktor dihidupkan', 'naka-on ang two-factor authentication', 'двуфакторното удостоверяване е включено', 'dvofaktorska autentifikacija je uključena', 'двофакторска аутентификација је укључена', 'dvofaktorsko preverjanje pristnosti je vklopljeno', 'autenticació en dos passos està activada', 'kaheastmeline autentimine on sisse lülitatud', 'divfaktoru autentifikācija ir ieslēgta', 'dviejų veiksnių autentifikavimas įjungtas', 'autentifikimi me dy faktorë është aktiv', 'tveggja þátta auðkenning er virk', 'tweefaktor-stawing is aan', 'uthibitishaji wa hatua mbili umewashwa', 'екі факторлы аутентификация қосулы', 'ikki bosqichli autentifikatsiya yoqilgan', 'iki faktorlu autentifikasiya aktivdir', 'iki faktorlu autentifikasiya qoşulub', 'iki faktorlu autentifikasiya aktivləşdirilib', 'ორფაქტორიანი ავთენტიფიკაცია ჩართულია', 'երկգործոն նույնականացումը միացված է', 'दोन-घटक प्रमाणीकरण सुरू आहे', 'दुई-चरण प्रमाणीकरण सक्रिय छ', 'બે-પરિબળ પ્રમાણીકરણ ચાલુ છે', 'ਦੋ-ਪੱਖੀ ਪ੍ਰਮਾਣਿਕਤਾ ਚਾਲੂ ਹੈ', 'இரு-காரணி அங்கீகாரம் இயக்கத்தில் உள்ளது', 'రెండు-కారకాల ప్రమాణీకరణ ఆన్‌లో ఉంది', 'ಎರಡು-ಅಂಶ ದೃಢೀಕರಣ ಆನ್ ಆಗಿದೆ', 'രണ്ട്-ഘടക പ്രാമാണീകരണം ഓണാണ്', 'දෙපියවර සත්‍යාපනය ක්‍රියාත්මකයි', 'ଦୁଇ-କାରକ ପ୍ରମାଣୀକରଣ ଅନ୍ ଅଛି', 'နှစ်ဆင့်ခံ အတည်ပြုခြင်း ဖွင့်ထားသည်', 'ការផ្ទៀងផ្ទាត់ពីរកត្តាត្រូវបានបើក', 'ການຢືນຢັນສອງຂັ້ນຕອນເປີດຢູ່', 'ባለሁለት ደረጃ ማረጋገጫ በርቷል', 'хоёр шатлалт баталгаажуулалт асаалттай'];
   var QR_SETUP_PHRASES = ['инструкции по настройке', 'setup instructions', 'set up instructions', 'копировать ключ', 'скопировать ключ', 'copy key', 'copy this key', 'copy this code', 'setup key', 'set up key', 'scan this qr code', 'scan the qr code', 'can\'t scan', 'can’t scan', 'штрихкод', 'qr-код', 'qr code', 'скачайте приложение для аутентификации', 'інструкції з налаштування', 'скопіювати ключ', 'копіювати ключ', 'instrucciones de configuración', 'copiar clave', 'código qr', 'escanear el código', 'instructions de configuration', 'copier la clé', 'code qr', 'instruções de configuração', 'copiar chave', 'código qr', 'einrichtungsanleitung', 'schlüssel kopieren', 'qr-code', 'istruzioni di configurazione', 'copia chiave', 'codice qr', 'installatie-instructies', 'sleutel kopiëren', 'qr-code', 'instrukcje konfiguracji', 'skopiuj klucz', 'kod qr', 'kurulum talimatları', 'anahtarı kopyala', 'qr kodu', 'petunjuk penyiapan', 'salin kunci', 'kode qr', 'تعليمات الإعداد', 'نسخ المفتاح', 'رمز qr', 'الرمز المربع', 'دستورالعمل‌های راه‌اندازی', 'کپی کلید', 'کد qr', 'سیٹ اپ کی ہدایات', 'کلید کاپی کریں', 'הוראות הגדרה', 'העתק מפתח', 'קוד qr', 'সেটআপ নির্দেশাবলী', 'কী কপি করুন', 'কি কপি করুন', 'सेटअप निर्देश', 'कुंजी कॉपी करें', 'hướng dẫn thiết lập', 'sao chép khóa', 'mã qr', 'คำแนะนำในการตั้งค่า', 'คัดลอกคีย์', 'คิวอาร์โค้ด', '設定手順', 'キーをコピー', 'qrコード', '설정 안내', '키 복사', 'qr 코드', '设置说明', '复制密钥', '二维码', '設定說明', '複製金鑰', '行動條碼', 'pokyny k nastavení', 'zkopírovat klíč', 'pokyny na nastavenie', 'kopírovať kľúč', 'instrucțiuni de configurare', 'copiază cheia', 'οδηγίες ρύθμισης', 'αντιγραφή κλειδιού', 'konfigurationsanvisningar', 'kopiera nyckel', 'oppsettinstruksjoner', 'kopier nøkkel', 'opsætningsvejledning', 'kopier nøgle', 'määritysohjeet', 'kopioi avain', 'beállítási utasítások', 'kulcs másolása', 'arahan persediaan', 'salin kekunci', 'mga tagubilin sa pag-set up', 'kopyahin ang key', 'инструкции за настройка', 'копирай ключа', 'upute za postavljanje', 'kopiraj ključ', 'упутства за подешавање', 'копирај кључ', 'navodila za nastavitev', 'instruccions de configuració', 'copia la clau', 'seadistusjuhised', 'kopeeri võti', 'iestatīšanas norādījumi', 'kopēt atslēgu', 'nustatymo instrukcijos', 'nukopijuoti raktą', 'udhëzimet e konfigurimit', 'kopjo çelësin', 'uppsetningarleiðbeiningar', 'afrita lykil', 'opstelinstruksies', 'kopieer sleutel', 'maagizo ya usanidi', 'nakili ufunguo', 'баптау нұсқаулары', 'кілтті көшіру', 'sozlash ko‘rsatmalari', 'kalitni nusxalash', 'quraşdırma təlimatları', 'açarı kopyala', 'დაყენების ინსტრუქცია', 'გასაღების კოპირება', 'կարգավորման հրահանգներ', 'պատճենել բանալին', 'सेटअप सूचना', 'की कॉपी करा', 'सेटअप निर्देशनहरू', 'कुञ्जी प्रतिलिपि गर्नुहोस्', 'સેટઅપ સૂચનાઓ', 'કી કૉપિ કરો', 'ਸੈੱਟਅੱਪ ਹਦਾਇਤਾਂ', 'ਕੁੰਜੀ ਕਾਪੀ ਕਰੋ', 'அமைப்பு வழிமுறைகள்', 'விசையை நகலெடு', 'సెటప్ సూచనలు', 'కీని కాపీ చేయండి', 'ಸೆಟಪ್ ಸೂಚನೆಗಳು', 'ಕೀ ನಕಲಿಸಿ', 'സെറ്റപ്പ് നിർദ്ദേശങ്ങൾ', 'കീ പകർത്തുക', 'සැකසුම් උපදෙස්', 'යතුර පිටපත් කරන්න', 'ସେଟଅପ୍ ନିର୍ଦ୍ଦେଶାବଳୀ', 'କି କପି କରନ୍ତୁ', 'ကီးကူးယူမည်', 'ចម្លងសោ', 'ສຳເນົາລະຫັດ'];
   var ENTER_CODE_BTN_WORDS = ['ввести код', 'enter code', 'enter the code', 'ввести код', 'введіть код', 'ingresar código', 'introducir código', 'saisir le code', 'entrer le code', 'inserir código', 'digitar código', 'code eingeben', 'inserisci codice', 'code invoeren', 'wprowadź kod', 'wpisz kod', 'kodu gir', 'masukkan kode', 'إدخال الرمز', 'أدخل الرمز', 'وارد کردن کد', 'کوڈ درج کریں', 'הזן קוד', 'কোড লিখুন', 'कोड दर्ज करें', 'nhập mã', 'ป้อนรหัส', 'ใส่รหัส', 'コードを入力', '코드 입력', '输入验证码', '輸入驗證碼', 'zadat kód', 'zadať kód', 'introdu codul', 'εισαγωγή κωδικού', 'ange kod', 'skriv inn kode', 'indtast kode', 'syötä koodi', 'kód megadása', 'masukkan kod', 'ilagay ang code', 'въвеждане на код', 'unesi kod', 'унеси код', 'vnesi kodo', 'introdueix el codi', 'sisesta kood', 'ievadiet kodu', 'įvesti kodą', 'vendos kodin', 'sláðu inn kóða', 'voer kode in', 'weka msimbo', 'кодты енгізу', 'kodni kiritish', 'kodu daxil et', 'კოდის შეყვანა', 'մուտքագրել կոդը', 'कोड प्रविष्ट करा', 'कोड प्रविष्ट गर्नुहोस्', 'કોડ દાખલ કરો', 'ਕੋਡ ਦਾਖਲ ਕਰੋ', 'குறியீட்டை உள்ளிடவும்', 'కోడ్‌ని నమోదు చేయండి', 'ಕೋಡ್ ನಮೂದಿಸಿ', 'കോഡ് നൽകുക', 'කේතය ඇතුළත් කරන්න', 'କୋଡ୍ ପ୍ରବେଶ କରନ୍ତୁ', 'ကုဒ်ထည့်ပါ', 'បញ្ចូលលេខកូដ', 'ป้อนລະຫັດ', 'ປ້ອນລະຫັດ', 'ኮድ ያስገቡ', 'код оруулах'];
   var EMAIL_SCREEN_PHRASES = ['проверьте свою почту', 'почту', 'электронный адрес', 'check your email', 'получить новый код', 'отправить новый код', 'get a new code', 'перевірте свою електронну пошту', 'отримати новий код', 'revisa tu correo', 'obtener un código nuevo', 'revisa tu email', 'consultez votre e-mail', 'vérifiez votre adresse e-mail', 'obtenir un nouveau code', 'verifique seu email', 'verifique o seu e-mail', 'obter um novo código', 'überprüfe deine e-mails', 'neuen code anfordern', 'neuen code erhalten', 'controlla la tua e-mail', 'ottieni un nuovo codice', 'controleer je e-mail', 'nieuwe code ontvangen', 'sprawdź swoją pocztę', 'uzyskaj nowy kod', 'e-posta adresini kontrol et', 'yeni kod al', 'periksa email anda', 'dapatkan kode baru', 'تحقق من بريدك الإلكتروني', 'الحصول على رمز جديد', 'ایمیل خود را بررسی کنید', 'دریافت کد جدید', 'اپنا ای میل چیک کریں', 'نیا کوڈ حاصل کریں', 'בדוק את הדוא״ל שלך', 'קבל קוד חדש', 'আপনার ইমেইল চেক করুন', 'নতুন কোড পান', 'अपना ईमेल देखें', 'नया कोड पाएं', 'kiểm tra email của bạn', 'nhận mã mới', 'ตรวจสอบอีเมลของคุณ', 'รับรหัสใหม่', 'メールを確認', '新しいコードを取得', 'メールボックスを確認', '이메일을 확인하세요', '새 코드 받기', '检查你的邮箱', '获取新验证码', '查看電子郵件', '取得新驗證碼', 'zkontrolujte svůj e-mail', 'skontrolujte svoj e-mail', 'verifică-ți e-mailul', 'ελέγξτε το email σας', 'kontrollera din e-post', 'sjekk e-posten din', 'tjek din e-mail', 'tarkista sähköpostisi', 'hae uusi koodi', 'ellenőrizd az e-mail', 'semak e-mel anda', 'dapatkan kod baharu', 'tingnan ang iyong email', 'kumuha ng bagong code', 'проверете имейла си', 'provjerite svoju e-poštu', 'проверите своју е-пошту', 'preverite svojo e-pošto', 'revisa el teu correu', 'kontrollige oma e-posti', 'pārbaudiet savu e-pastu', 'patikrinkite savo el. paštą', 'kontrollo email-in tënd', 'athugaðu tölvupóstinn þinn', 'kontroleer jou e-pos', 'angalia barua pepe yako', 'электрондық поштаңызды тексеріңіз', 'elektron pochtangizni tekshiring', 'e-poçtunuzu yoxlayın', 'შეამოწმეთ თქვენი ელფოსტა', 'ստուգեք ձեր էլ. փոստը', 'तुमचा ईमेल तपासा', 'आफ्नो इमेल जाँच गर्नुहोस्', 'તમારો ઇમેઇલ તપાસો', 'ਆਪਣੀ ਈਮੇਲ ਚੈੱਕ ਕਰੋ', 'உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்', 'మీ ఇమెయిల్‌ని తనిఖీ చేయండి', 'ನಿಮ್ಮ ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ', 'നിങ്ങളുടെ ഇമെയിൽ പരിശോധിക്കുക', 'ඔබගේ විද්‍යුත් තැපෑල පරීක්ෂා කරන්න', 'ଆପଣଙ୍କ ଇମେଲ୍ ଯାଞ୍ଚ କରନ୍ତୁ', 'သင့်အီးမေးလ်ကို စစ်ဆေးပါ', 'ពិនិត្យអ៊ីមែលរបស់អ្នក', 'ກວດສອບອີເມວຂອງທ່ານ', 'ኢሜይልዎን ያረጋግጡ', 'имэйлээ шалгана уу'];
-  var AUTH_APP_SCREEN_PHRASES = ['приложении для аутентификации', 'приложение для аутентификации', '6-значный', 'введите 6-значный код', 'authentication app', 'authenticator app', '6-digit', 'enter 6-digit code', 'додатку для автентифікації', '6-значний', 'aplicación de autenticación', '6 dígitos', 'application d\'authentification', '6 chiffres', 'aplicativo de autenticação', 'aplicação de autenticação', 'authentifizierungs-app', '6-stelligen', 'app di autenticazione', '6 cifre', 'authenticatie-app', '6-cijferige', 'aplikacji uwierzytelniającej', '6-cyfrowy', 'kimlik doğrulama uygulaması', '6 haneli', 'aplikasi autentikasi', '6 digit', 'تطبيق المصادقة', '6 أرقام', '٦ أرقام', 'اپلیکیشن احراز هویت', 'برنامه احراز هویت', '۶ رقمی', '6 رقمی', 'توثیقی ایپ', '6 ہندسوں', 'אפליקציית אימות', '6 ספרות', 'অথেনটিকেশন অ্যাপ', '৬-সংখ্যার', 'অথেনটিকেটর', 'ऑथेंटिकेशन ऐप', '6 अंकों', 'ứng dụng xác thực', '6 chữ số', 'แอปยืนยันตัวตน', '6 หลัก', '認証アプリ', '6桁', '６桁', '인증 앱', '6자리', '身份验证应用', '6 位', '驗證應用程式', '6 位數', 'ověřovací aplikace', 'overovacia aplikácia', '6-místný', '6-miestny', 'aplicația de autentificare', '6 cifre', 'εφαρμογή ελέγχου ταυτότητας', '6ψήφιο', 'autentiseringsapp', '6-siffrig', '6-sifret', 'godkendelsesapp', '6-cifret', 'todennussovellus', '6-numeroinen', 'syötä 6-numeroinen koodi', 'hitelesítő alkalmazás', '6 jegyű', 'aplikasi pengesahan', '6 digit', 'authentication app', '6-digit na code', 'приложение за удостоверяване', '6-цифрен', 'aplikacija za autentifikaciju', '6-znamenkasti', 'апликација за аутентификацију', '6-цифрени', 'aplikacija za preverjanje pristnosti', '6-mestno', 'aplicació d\'autenticació', '6 dígits', 'autentimisrakendus', '6-kohaline', 'autentifikācijas lietotne', '6 ciparu', 'autentifikavimo programa', '6 skaitmenų', 'aplikacioni i autentifikimit', '6-shifror', 'auðkenningarforrit', '6 stafa', 'stawingsprogram', '6-syfer', 'programu ya uthibitishaji', 'tarakimu 6', 'аутентификация қолданбасы', '6 таңбалы', 'autentifikatsiya ilovasi', '6 xonali', 'autentifikasiya tətbiqi', '6 rəqəmli', 'ავთენტიფიკაციის აპი', '6-ნიშნა', 'նույնականացման հավելված', '6-անիշ', 'प्रमाणीकरण ॲप', '6-अंकी', 'प्रमाणीकरण एप', 'પ્રમાણીકરણ એપ્લિકેશન', '6-અંકનો', 'ਪ੍ਰਮਾਣਿਕਤਾ ਐਪ', '6-ਅੰਕਾਂ', 'அங்கீகாரப் பயன்பாடு', '6-இலக்க', 'ప్రమాణీకరణ యాప్', '6-అంకెల', 'ದೃಢೀಕರಣ ಆ್ಯಪ್', '6-ಅಂಕಿಯ', 'പ്രാമാണീകരണ ആപ്പ്', '6-അക്ക', 'සත්‍යාපන යෙදුම', 'ඉලක්කම් 6', 'ପ୍ରମାଣୀକରଣ ଆପ୍', '6-ଅଙ୍କ', 'အတည်ပြုရေး အက်ပ်', 'ဂဏန်း ၆ လုံး', 'កម្មវិធីផ្ទៀងផ្ទាត់', '6 ខ្ទង់', 'ແອັບຢືນຢັນຕົວຕົນ', '6 ຕົວເລກ', 'የማረጋገጫ መተግበሪያ', 'ባለ 6-አሃዝ', 'баталгаажуулах апп', '6 оронтой'];
+  var AUTH_APP_SCREEN_PHRASES = ['приложении для аутентификации', 'приложение для аутентификации', '6-значный', 'введите 6-значный код', 'authentication app', 'authenticator app', '6-digit', 'enter 6-digit code', 'додатку для автентифікації', '6-значний', 'aplicación de autenticación', '6 dígitos', 'application d\'authentification', '6 chiffres', 'aplicativo de autenticação', 'aplicação de autenticação', 'authentifizierungs-app', '6-stelligen', 'app di autenticazione', '6 cifre', 'authenticatie-app', '6-cijferige', 'aplikacji uwierzytelniającej', '6-cyfrowy', 'kimlik doğrulama uygulaması', '6 haneli', 'aplikasi autentikasi', '6 digit', 'تطبيق المصادقة', '6 أرقام', '٦ أرقام', 'اپلیکیشن احراز هویت', 'برنامه احراز هویت', '۶ رقمی', '6 رقمی', 'توثیقی ایپ', '6 ہندسوں', 'אפליקציית אימות', '6 ספרות', 'অথেনটিকেশন অ্যাপ', '৬-সংখ্যার', 'অথেনটিকেটর', 'ऑथेंटिकेशन ऐप', '6 अंकों', 'ứng dụng xác thực', '6 chữ số', 'แอปยืนยันตัวตน', '6 หลัก', '認証アプリ', '二段階認証', '6桁', '６桁', '인증 앱', '6자리', '身份验证应用', '6 位', '驗證應用程式', '6 位數', 'ověřovací aplikace', 'overovacia aplikácia', '6-místný', '6-miestny', 'aplicația de autentificare', '6 cifre', 'εφαρμογή ελέγχου ταυτότητας', '6ψήφιο', 'autentiseringsapp', '6-siffrig', '6-sifret', 'godkendelsesapp', '6-cifret', 'todennussovellus', '6-numeroinen', 'syötä 6-numeroinen koodi', 'hitelesítő alkalmazás', '6 jegyű', 'aplikasi pengesahan', '6 digit', 'authentication app', '6-digit na code', 'приложение за удостоверяване', '6-цифрен', 'aplikacija za autentifikaciju', '6-znamenkasti', 'апликација за аутентификацију', '6-цифрени', 'aplikacija za preverjanje pristnosti', '6-mestno', 'aplicació d\'autenticació', '6 dígits', 'autentimisrakendus', '6-kohaline', 'autentifikācijas lietotne', '6 ciparu', 'autentifikavimo programa', '6 skaitmenų', 'aplikacioni i autentifikimit', '6-shifror', 'auðkenningarforrit', '6 stafa', 'stawingsprogram', '6-syfer', 'programu ya uthibitishaji', 'tarakimu 6', 'аутентификация қолданбасы', '6 таңбалы', 'autentifikatsiya ilovasi', '6 xonali', 'autentifikasiya tətbiqi', '6 rəqəmli', 'ავთენტიფიკაციის აპი', '6-ნიშნა', 'նույնականացման հավելված', '6-անիշ', 'प्रमाणीकरण ॲप', '6-अंकी', 'प्रमाणीकरण एप', 'પ્રમાણીકરણ એપ્લિકેશન', '6-અંકનો', 'ਪ੍ਰਮਾਣਿਕਤਾ ਐਪ', '6-ਅੰਕਾਂ', 'அங்கீகாரப் பயன்பாடு', '6-இலக்க', 'ప్రమాణీకరణ యాప్', '6-అంకెల', 'ದೃಢೀಕರಣ ಆ್ಯಪ್', '6-ಅಂಕಿಯ', 'പ്രാമാണീകരണ ആപ്പ്', '6-അക്ക', 'සත්‍යාපන යෙදුම', 'ඉලක්කම් 6', 'ପ୍ରମାଣୀକରଣ ଆପ୍', '6-ଅଙ୍କ', 'အတည်ပြုရေး အက်ပ်', 'ဂဏန်း ၆ လုံး', 'កម្មវិធីផ្ទៀងផ្ទាត់', '6 ខ្ទង់', 'ແອັບຢືນຢັນຕົວຕົນ', '6 ຕົວເລກ', 'የማረጋገጫ መተግበሪያ', 'ባለ 6-አሃዝ', 'баталгаажуулах апп', '6 оронтой'];
   var METHOD_SCREEN_PHRASES = ['приложение для аутентификации', 'помогите защитить свой аккаунт', 'выберите способ подтверждения', 'authentication app', 'help protect your account', 'choose your security method', 'додаток для автентифікації', 'допоможіть захистити', 'aplicación de autenticación', 'ayuda a proteger tu cuenta', 'application d\'authentification', 'protégez votre compte', 'aplicativo de autenticação', 'ajude a proteger sua conta', 'authentifizierungs-app', 'schütze dein konto', 'app di autenticazione', 'proteggi il tuo account', 'authenticatie-app', 'beveilig je account', 'aplikacja uwierzytelniająca', 'pomóż chronić swoje konto', 'kimlik doğrulama uygulaması', 'hesabını korumaya yardımcı ol', 'aplikasi autentikasi', 'bantu lindungi akun', 'تطبيق المصادقة', 'ساعد في حماية حسابك', 'برنامه احراز هویت', 'به محافظت از حساب خود کمک کنید', 'توثیقی ایپ', 'اپنے اکاؤنٹ کی حفاظت میں مدد کریں', 'אפליקציית אימות', 'עזור להגן על החשבון שלך', 'অথেনটিকেশন অ্যাপ', 'আপনার অ্যাকাউন্ট সুরক্ষিত করতে', 'ऑथेंटिकेशन ऐप', 'अपने अकाउंट को सुरक्षित रखने', 'ứng dụng xác thực', 'bảo vệ tài khoản của bạn', 'แอปยืนยันตัวตน', 'ช่วยปกป้องบัญชีของคุณ', '認証アプリ', 'アカウントを保護', 'セキュリティ方法を選択', '인증 앱', '계정 보호', '身份验证应用', '保护你的账户', '驗證應用程式', '保護你的帳號', 'autentiseringsapp', 'skydda ditt konto', 'beskytt kontoen din', 'godkendelsesapp', 'beskyt din konto', 'todennussovellus', 'suojaa tilisi', 'ověřovací aplikace', 'pomozte chránit svůj účet', 'overovacia aplikácia', 'pomôžte chrániť svoj účet', 'aplicația de autentificare', 'protejează-ți contul', 'hitelesítő alkalmazás', 'védd meg a fiókodat', 'εφαρμογή ελέγχου ταυτότητας', 'προστατέψτε τον λογαριασμό σας', 'aplikasi pengesahan', 'bantu lindungi akaun anda', 'tulungang protektahan ang iyong account', 'приложение за удостоверяване', 'защитите акаунта си', 'aplikacija za autentifikaciju', 'zaštitite svoj račun', 'апликација за аутентификацију', 'заштитите свој налог', 'aplikacija za preverjanje pristnosti', 'aplicació d\'autenticació', 'autentimisrakendus', 'autentifikācijas lietotne', 'autentifikavimo programa', 'aplikacioni i autentifikimit', 'auðkenningarforrit', 'stawingsprogram', 'programu ya uthibitishaji', 'аутентификация қолданбасы', 'autentifikatsiya ilovasi', 'autentifikasiya tətbiqi', 'ავთენტიფიკაციის აპი', 'նույնականացման հավելված', 'प्रमाणीकरण ॲप', 'प्रमाणीकरण एप', 'પ્રમાણીકરણ એપ્લિકેશન', 'ਪ੍ਰਮਾਣਿਕਤਾ ਐਪ', 'அங்கீகாரப் பயன்பாடு', 'ప్రమాణీకరణ యాప్', 'ದೃಢೀಕರಣ ಆ್ಯಪ್', 'പ്രാമാണീകരണ ആപ്പ്', 'සත්‍යාපන යෙදුම', 'ପ୍ରମାଣୀକରଣ ଆପ୍', 'အတည်ပြုရေး အက်ပ်', 'កម្មវិធីផ្ទៀងផ្ទាត់', 'ແອັບຢືນຢັນຕົວຕົນ', 'የማረጋገጫ መተግበሪያ', 'баталгаажуулах апп'];
   var MORE_WORDS = ['more', 'menu', 'settings', 'options', 'ещё', 'еще', 'меню', 'настройки', 'параметры', 'більше', 'ще', 'налаштування', 'яшчэ', 'още', 'настройки', 'још', 'више', 'тағы', 'yana', 'más', 'más opciones', 'plus', 'mais', 'mehr', 'meer', 'altro', 'més', 'mai mult', 'mai multe', 'więcej', 'další', 'více', 'viac', 'továbbiak', 'több', 'više', 'več', 'daugiau', 'vairāk', 'rohkem', 'më shumë', 'mer', 'mere', 'lisää', 'meira', 'περισσότερα', 'daha fazla', 'daha çox', 'მეტი', 'ավելին', 'المزيد', 'بیشتر', 'مزید', 'עוד', 'نور', 'আরও', 'অধিক', 'अधिक', 'और', 'थप', 'आणखी', 'વધુ', 'ਹੋਰ', 'மேலும்', 'మరిన్ని', 'ಹೆಚ್ಚು', 'കൂടുതൽ', 'තවත්', 'ଅଧିକ', 'lainnya', 'lagi', 'higit pa', 'xem thêm', 'เพิ่มเติม', 'ပိုမို', 'ច្រើនទៀត', 'ເພີ່ມເຕີມ', 'その他', '더 보기', '更多', 'zaidi', 'meer', 'ተጨማሪ', 'илүү'];
-  var LOGOUT_WORDS = ['выйти', 'выход', 'log out', 'logout', 'sign out', 'вийти', 'выйсці', 'изход', 'излизане', 'одјави се', 'одјава', 'шығу', 'chiqish', 'cerrar sesión', 'salir', 'se déconnecter', 'déconnexion', 'sair', 'terminar sessão', 'abmelden', 'uitloggen', 'afmelden', 'esci', 'tanca la sessió', 'deconectează-te', 'deconectare', 'wyloguj się', 'wyloguj', 'odhlásit se', 'odhlásiť sa', 'kijelentkezés', 'odjavi se', 'odjava', 'atsijungti', 'izrakstīties', 'logi välja', 'dil', 'logga ut', 'logg ut', 'log ud', 'kirjaudu ulos', 'skrá út', 'αποσύνδεση', 'çıkış yap', 'çıkış', 'çıxış', 'გამოსვლა', 'դուրս գալ', 'تسجيل الخروج', 'خروج', 'خروج از حساب', 'لاگ آؤٹ', 'لاگ آوٹ', 'התנתק', 'وتل', 'লগ আউট', 'লগআউট', 'लॉग आउट', 'लग आउट', 'लॉग आउट करा', 'લૉગ આઉટ', 'ਲਾਗ ਆਉਟ', 'வெளியேறு', 'లాగ్ అవుట్', 'ಲಾಗ್ ಔಟ್', 'ലോഗൗട്ട്', 'ඉවත් වන්න', 'ଲଗ୍ ଆଉଟ୍', 'keluar', 'log keluar', 'mag-log out', 'đăng xuất', 'ออกจากระบบ', 'ထွက်မည်', 'ចាកចេញ', 'ອອກຈາກລະບົບ', 'ログアウト', '로그아웃', '登出', '退出登录', '退出登錄', 'ondoka', 'toka', 'teken uit', 'ውጣ', 'гарах'];
+  var LOGOUT_WORDS = ['выйти', 'выход', 'log out', 'logout', 'sign out', 'вийти', 'выйсці', 'изход', 'излизане', 'одјави се', 'одјава', 'шығу', 'chiqish', 'cerrar sesión', 'salir', 'se déconnecter', 'déconnexion', 'sair', 'terminar sessão', 'abmelden', 'uitloggen', 'afmelden', 'esci', 'tanca la sessió', 'deconectează-te', 'deconectare', 'wyloguj się', 'wyloguj', 'odhlásit se', 'odhlásiť sa', 'kijelentkezés', 'odjavi se', 'odjava', 'atsijungti', 'izrakstīties', 'logi välja', 'dil', 'logga ut', 'logg ut', 'log ud', 'kirjaudu ulos', 'skrá út', 'αποσύνδεση', 'çıkış yap', 'çıkış', 'çıxış', 'გამოსვლა', 'դուրս գալ', 'تسجيل الخروج', 'خروج', 'خروج از حساب', 'لاگ آؤٹ', 'لاگ آوٹ', 'התנתק', 'وتل', 'লগ আউট', 'লগআউট', 'लॉग आउट', 'लॉग आउट करें', 'लग आउट', 'लॉग आउट करा', 'લૉગ આઉટ', 'લૉગ આઉટ કરો', 'લોગ આઉટ', 'લોગ આઉટ કરો', 'ਲਾਗ ਆਉਟ', 'வெளியேறு', 'లాగ్ అవుట్', 'ಲಾಗ್ ಔಟ್', 'ലോഗൗട്ട്', 'ඉවත් වන්න', 'ଲଗ୍ ଆଉଟ୍', 'keluar', 'log keluar', 'mag-log out', 'đăng xuất', 'ออกจากระบบ', 'ထွက်မည်', 'ចាកចេញ', 'ອອກຈາກລະບົບ', 'ログアウト', '로그아웃', '登出', '退出登录', '退出登錄', 'ondoka', 'toka', 'teken uit', 'ውጣ', 'гарах'];
   var CANCEL_WORDS = ['отмена', 'cancel', 'скасувати', 'адмена', 'отказ', 'откажи', 'бас тарту', 'bekor qilish', 'cancelar', 'annuler', 'abbrechen', 'annuleren', 'annulla', 'cancel·lar', 'anulează', 'anuluj', 'zrušit', 'zrušiť', 'mégse', 'odustani', 'prekliči', 'atšaukti', 'atcelt', 'tühista', 'anulo', 'avbryt', 'annuller', 'peruuta', 'hætta við', 'ακύρωση', 'iptal', 'ləğv et', 'გაუქმება', 'չեղարկել', 'إلغاء', 'لغو', 'منسوخ', 'ביטול', 'لغوه', 'বাতিল', 'रद्द करें', 'रद्द गर्नुहोस्', 'रद्द करा', 'રદ કરો', 'ਰੱਦ ਕਰੋ', 'ரத்து செய்', 'రద్దు చేయి', 'ರದ್ದುಮಾಡಿ', 'റദ്ദാക്കുക', 'අවලංගු කරන්න', 'বাতিল করুন', 'batal', 'kanselahin', 'hủy', 'ยกเลิก', 'ပယ်ဖျက်မည်', 'បោះបង់', 'ຍົກເລີກ', 'キャンセル', '취소', '取消', 'ghairi', 'kanselleer', 'ሰርዝ', 'цуцлах'];
   var NOT_NOW_WORDS = ['не сейчас', 'not now', 'не зараз', 'не цяпер', 'не сега', 'қазір емес', 'hozir emas', 'ahora no', 'pas maintenant', 'agora não', 'jetzt nicht', 'niet nu', 'non ora', 'ara no', 'nu acum', 'nie teraz', 'teď ne', 'teraz nie', 'most nem', 'ne sada', 'ne zdaj', 'ne dabar', 'ne tagad', 'mitte praegu', 'jo tani', 'inte nu', 'ikke nå', 'ikke nu', 'ei nyt', 'ekki núna', 'όχι τώρα', 'şimdi değil', 'indi yox', 'ახლა არა', 'ոչ հիմա', 'ليس الآن', 'الان نه', 'ابھی نہیں', 'לא עכשיו', 'اوس نه', 'এখন নয়', 'এখন নয়', 'अभी नहीं', 'अहिले होइन', 'आत्ता नाही', 'હમણાં નહીં', 'ਹੁਣ ਨਹੀਂ', 'இப்போது இல்லை', 'ఇప్పుడు కాదు', 'ಈಗ ಬೇಡ', 'ഇപ്പോൾ വേണ്ട', 'දැන් නොවේ', 'lain kali', 'tidak sekarang', 'bukan sekarang', 'hindi ngayon', 'để sau', 'ไม่ใช่ตอนนี้', 'ယခုမဟုတ်', 'មិនមែនឥឡូវទេ', '今はしない', '나중에 하기', '以后再说', '稍後再說', 'si sasa', 'nie nou nie', 'አሁን አይደለም', 'одоо биш'];
   var HUMAN_CHALLENGE_PHRASES = ['подтвердите, что вы — человек', 'подтвердите, что вы - человек', 'подтвердите, что вы человек', 'чтобы использовать свой профиль, подтвердите', 'подтвердите свою личность', 'мы приостановили действие вашего аккаунта', 'confirm you\'re human', 'confirm you’re human', 'confirm you are human', 'confirm your identity', 'help us confirm you own this account', 'we suspended your account', 'підтвердіть, що ви людина', 'ми призупинили дію вашого облікового запису', 'confirma que eres una persona', 'confirma que eres humano', 'suspendimos tu cuenta', 'confirmez que vous êtes humain', 'confirmez que vous êtes une personne', 'nous avons suspendu votre compte', 'confirme que você é humano', 'confirme que é humano', 'suspendemos sua conta', 'suspendemos a tua conta', 'bestätige, dass du ein mensch bist', 'wir haben dein konto gesperrt', 'conferma di essere un essere umano', 'abbiamo sospeso il tuo account', 'bevestig dat je een mens bent', 'we hebben je account opgeschort', 'potwierdź, że jesteś człowiekiem', 'zawiesiliśmy twoje konto', 'insan olduğunu onayla', 'hesabını askıya aldık', 'konfirmasi bahwa anda manusia', 'kami menangguhkan akun anda', 'تأكد من أنك إنسان', 'أكّد أنك إنسان', 'تأكيد أنك شخص حقيقي', 'قم بتأكيد أنك إنسان', 'لقد علقنا حسابك', 'تأكيد هويتك', 'تأیید کنید که انسان هستید', 'ما حساب شما را معلق کردیم', 'تصدیق کریں کہ آپ انسان ہیں', 'ہم نے آپ کا اکاؤنٹ معطل کر دیا ہے', 'אשר שאתה אנושי', 'השעינו את החשבון שלך', 'নিশ্চিত করুন যে আপনি মানুষ', 'আমরা আপনার অ্যাকাউন্ট স্থগিত করেছি', 'पुष्टि करें कि आप इंसान हैं', 'हमने आपका अकाउंट निलंबित कर दिया है', 'xác nhận bạn là người thật', 'chúng tôi đã tạm ngưng tài khoản của bạn', 'ยืนยันว่าคุณเป็นมนุษย์', 'เราได้ระงับบัญชีของคุณ', 'あなたが人間であることを確認', 'アカウントを一時停止しました', '사람인지 확인', '계정이 일시 정지되었습니다', '确认你是真人', '我們已停權你的帳號', '我们已暂停你的账户', '確認你是真人', 'potvrďte, že jste člověk', 'pozastavili jsme váš účet', 'potvrďte, že ste človek', 'confirmă că ești om', 'ți-am suspendat contul', 'επιβεβαιώστε ότι είστε άνθρωπος', 'αναστείλαμε τον λογαριασμό σας', 'bekräfta att du är människa', 'vi har stängt av ditt konto', 'bekreft at du er et menneske', 'vi har suspendert kontoen din', 'bekræft, at du er et menneske', 'vi har suspenderet din konto', 'vahvista, että olet ihminen', 'olemme jäädyttäneet tilisi', 'vahvista henkilöllisyytesi', 'igazold, hogy ember vagy', 'felfüggesztettük a fiókodat', 'sahkan bahawa anda manusia', 'kami telah menggantung akaun anda', 'kumpirmahin na tao ka', 'sinuspinde namin ang iyong account', 'потвърдете, че сте човек', 'спряхме акаунта ви', 'potvrdite da ste čovjek', 'suspendirali smo vaš račun', 'потврдите да сте човек', 'суспендовали смо ваш налог', 'potrdite, da ste človek', 'confirma que ets un humà', 'kinnitage, et olete inimene', 'apstipriniet, ka esat cilvēks', 'patvirtinkite, kad esate žmogus', 'konfirmo që je njeri', 'staðfestu að þú sért manneskja', 'bevestig dat jy \'n mens is', 'thibitisha kuwa wewe ni binadamu', 'адам екеніңізді растаңыз', 'inson ekanligingizni tasdiqlang', 'insan olduğunuzu təsdiqləyin', 'დაადასტურეთ, რომ ადამიანი ხართ', 'հաստատեք, որ մարդ եք', 'तुम्ही माणूस असल्याची पुष्टी करा', 'तपाईं मान्छे हुनुहुन्छ भनी पुष्टि गर्नुहोस्', 'તમે માનવ છો તેની પુષ્ટિ કરો', 'ਪੁਸ਼ਟੀ ਕਰੋ ਕਿ ਤੁਸੀਂ ਇਨਸਾਨ ਹੋ', 'நீங்கள் மனிதர் என்பதை உறுதிப்படுத்தவும்', 'మీరు మనిషేనని నిర్ధారించండి', 'ನೀವು ಮನುಷ್ಯರು ಎಂದು ದೃಢೀಕರಿಸಿ', 'നിങ്ങൾ മനുഷ്യനാണെന്ന് സ്ഥിരീകരിക്കുക', 'ඔබ මිනිසෙකු බව තහවුරු කරන්න', 'ଆପଣ ମଣିଷ ବୋଲି ନିଶ୍ଚିତ କରନ୍ତୁ', 'သင်သည် လူသားဖြစ်ကြောင်း အတည်ပြုပါ', 'បញ្ជាក់ថាអ្នកជាមនុស្ស', 'ຢືນຢັນວ່າທ່ານເປັນມະນຸດ', 'ሰው መሆንዎን ያረጋግጡ', 'та хүн гэдгээ баталгаажуулна уу'];
-  var HUMAN_LOGOUT_PREFIXES = ['выйти из аккаунта', 'log out of', 'вийти з облікового запису', 'cerrar sesión de', 'cerrar sesión en', 'se déconnecter de', 'sair de', 'sair da conta', 'von konto abmelden', 'abmelden von', 'esci da', 'uitloggen bij', 'wyloguj się z', 'hesabından çıkış yap', 'keluar dari', 'تسجيل الخروج من', 'خروج از', 'سے لاگ آؤٹ کریں', 'התנתק מ', 'অ্যাকাউন্ট থেকে লগ আউট', 'अकाउंट से लॉग आउट', 'đăng xuất khỏi', 'ออกจากระบบบัญชี', 'ออกจากระบบ', 'からログアウト', '에서 로그아웃', '退出登录', '登出', 'odhlásit se z', 'odhlásiť sa z', 'deconectează-te de la', 'αποσύνδεση από', 'logga ut från', 'logg ut fra', 'log ud af', 'kirjaudu ulos tililtä', 'kirjaudu ulos käyttäjätililtä', 'kijelentkezés innen', 'log keluar daripada', 'mag-log out sa', 'излизане от', 'odjavi se iz', 'одјави се са', 'tanca la sessió de', 'logi välja kontolt', 'izrakstīties no', 'atsijungti nuo', 'dil nga', 'skrá út af', 'teken uit by', 'ondoka kwenye', 'аккаунтынан шығу', 'hisobidan chiqish', 'hesabından çıxış', 'გამოსვლა ანგარიშიდან', 'դուրս գալ հաշվից'];
+  var HUMAN_LOGOUT_PREFIXES = ['выйти из аккаунта', 'log out of', 'вийти з облікового запису', 'cerrar sesión de', 'cerrar sesión en', 'se déconnecter de', 'sair de', 'sair da conta', 'von konto abmelden', 'abmelden von', 'esci da', 'uitloggen bij', 'wyloguj się z', 'hesabından çıkış yap', 'keluar dari', 'تسجيل الخروج من', 'خروج از', 'سے لاگ آؤٹ کریں', 'התנתק מ', 'অ্যাকাউন্ট থেকে লগ আউট', 'अकाउंट से लॉग आउट', 'એકાઉન્ટમાંથી લૉગ આઉટ', 'đăng xuất khỏi', 'ออกจากระบบบัญชี', 'ออกจากระบบ', 'からログアウト', '에서 로그아웃', '退出登录', '登出', 'odhlásit se z', 'odhlásiť sa z', 'deconectează-te de la', 'αποσύνδεση από', 'logga ut från', 'logg ut fra', 'log ud af', 'kirjaudu ulos tililtä', 'kirjaudu ulos käyttäjätililtä', 'kijelentkezés innen', 'log keluar daripada', 'mag-log out sa', 'излизане от', 'odjavi se iz', 'одјави се са', 'tanca la sessió de', 'logi välja kontolt', 'izrakstīties no', 'atsijungti nuo', 'dil nga', 'skrá út af', 'teken uit by', 'ondoka kwenye', 'аккаунтынан шығу', 'hisobidan chiqish', 'hesabından çıxış', 'გამოსვლა ანგარიშიდან', 'դուրս գալ հաշվից'];
   var CODE_INPUT_WORDS = ['code', 'код', 'otp', 'confirm', 'verif', 'подтвержд', 'введите', 'código', 'codigo', 'codice', 'kod', 'kode', 'kód', 'kodas', 'kood', 'κωδικός', 'κωδικό', 'رمز', 'کد', 'کوڈ', 'קוד', 'কোড', 'कोड', 'કોડ', 'ਕੋਡ', 'குறியீடு', 'కోడ్', 'ಕೋಡ್', 'കോഡ്', 'කේතය', 'mã', 'รหัส', 'ကုဒ်', 'កូដ', 'ລະຫັດ', 'コード', '코드', '验证码', '驗證碼', 'msimbo', 'ኮድ'];
-  var COOKIE_CONSENT_PHRASES = ['allow the use of cookies', 'use of cookies from instagram', 'use of cookies from meta', 'cookies from instagram on this browser', 'cookies and similar technologies', 'allow all cookies', 'allow essential and optional cookies', 'decline optional cookies', 'only allow essential cookies', 'manage cookies', 'cookie settings', 'cookies policy', 'разрешить использование файлов cookie', 'файлы cookie от instagram', 'разрешить все файлы cookie', 'отклонить необязательные файлы cookie', 'использование файлов cookie', 'дозволити використання файлів cookie', 'дозволити всі файли cookie', 'permitir el uso de cookies', 'permitir todas las cookies', 'rechazar cookies opcionales', 'autoriser l\'utilisation des cookies', 'autoriser tous les cookies', 'refuser les cookies optionnels', 'permitir o uso de cookies', 'permitir todos os cookies', 'recusar cookies opcionais', 'verwendung von cookies', 'alle cookies erlauben', 'optionale cookies ablehnen', 'alle akzeptieren', 'consenti l\'uso dei cookie', 'consenti tutti i cookie', 'rifiuta i cookie facoltativi', 'gebruik van cookies toestaan', 'alle cookies toestaan', 'optionele cookies weigeren', 'zezwól na używanie plików cookie', 'zezwól na wszystkie pliki cookie', 'odrzuć opcjonalne pliki cookie', 'çerezlerin kullanımına izin ver', 'tüm çerezlere izin ver', 'isteğe bağlı çerezleri reddet', 'izinkan penggunaan cookie', 'izinkan semua cookie', 'tolak cookie opsional', 'السماح باستخدام ملفات تعريف الارتباط', 'السماح بكل ملفات تعريف الارتباط', 'رفض ملفات تعريف الارتباط الاختيارية', 'اجازه استفاده از کوکی‌ها', 'پذیرش همه کوکی‌ها', 'کوکی‌های اختیاری', 'কুকিজ ব্যবহারের অনুমতি', 'সব কুকিজ অনুমতি দিন', 'ঐচ্ছিক কুকিজ প্রত্যাখ্যান', 'कुकीज़ के उपयोग की अनुमति', 'सभी कुकीज़ की अनुमति दें', 'cho phép sử dụng cookie', 'cho phép tất cả cookie', 'từ chối cookie tùy chọn', 'อนุญาตให้ใช้คุกกี้', 'อนุญาตคุกกี้ทั้งหมด', 'cookieの使用を許可', 'すべてのcookieを許可', 'オプションのcookieを拒否', '쿠키 사용 허용', '모든 쿠키 허용', '선택적 쿠키 거부', '允许使用 cookie', '允许所有 cookie', '允許使用 cookie', '允許所有 cookie', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
-  var COOKIE_ACCEPT_BTN_WORDS = ['allow all cookies', 'allow essential and optional cookies', 'accept all cookies', 'accept all', 'allow cookies', 'decline optional cookies', 'only allow essential cookies', 'разрешить все файлы cookie', 'разрешить все cookie', 'принять все', 'разрешить необходимые и необязательные файлы cookie', 'отклонить необязательные файлы cookie', 'разрешить только необходимые файлы cookie', 'дозволити всі файли cookie', 'прийняти всі', 'відхилити необов’язкові файли cookie', 'permitir todas las cookies', 'aceptar todas', 'aceptar todas las cookies', 'rechazar cookies opcionales', 'autoriser tous les cookies', 'tout accepter', 'accepter tous les cookies', 'refuser les cookies optionnels', 'permitir todos os cookies', 'aceitar todos', 'aceitar todos os cookies', 'recusar cookies opcionais', 'alle cookies erlauben', 'alle cookies akzeptieren', 'alle akzeptieren', 'optionale cookies ablehnen', 'consenti tutti i cookie', 'accetta tutti i cookie', 'accetta tutto', 'rifiuta i cookie facoltativi', 'alle cookies toestaan', 'alle cookies accepteren', 'alles accepteren', 'optionele cookies weigeren', 'zezwól na wszystkie pliki cookie', 'zaakceptuj wszystkie', 'odrzuć opcjonalne pliki cookie', 'tüm çerezlere izin ver', 'tümünü kabul et', 'isteğe bağlı çerezleri reddet', 'izinkan semua cookie', 'terima semua', 'tolak cookie opsional', 'السماح بكل ملفات تعريف الارتباط', 'قبول الكل', 'رفض ملفات تعريف الارتباط الاختيارية', 'پذیرش همه کوکی‌ها', 'پذیرش همه', 'সব কুকিজ অনুমতি দিন', 'সব কুকি অনুমোদন করুন', 'সব গ্রহণ করুন', 'सभी कुकीज़ की अनुमति दें', 'सभी स्वीकार करें', 'cho phép tất cả cookie', 'chấp nhận tất cả', 'từ chối cookie tùy chọn', 'อนุญาตคุกกี้ทั้งหมด', 'ยอมรับทั้งหมด', 'すべてのcookieを許可', 'すべて許可', 'すべて同意', 'オプションのcookieを拒否', '모든 쿠키 허용', '모두 허용', '선택적 쿠키 거부', '允许所有 cookie', '全部允许', '全部接受', '允許所有 cookie', '全部允許', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
-  var REVEAL_KEY_WORDS = ['can\'t scan it', 'can’t scan it', 'cant scan it', 'can\'t scan', 'can’t scan', 'set up manually', 'setup manually', 'enter setup key', 'show key', 'view key', 'copy key', 'не удается отсканировать', 'не удаётся отсканировать', 'настроить вручную', 'показать ключ', 'no puedes escanear', 'configurar manualmente', 'vous ne pouvez pas scanner', 'configurer manuellement', 'não consegue ler', 'configurar manualmente', 'kannst du nicht scannen', 'manuell einrichten', 'taranamıyor', 'manuel olarak kur', 'لا يمكنك المسح', 'الإعداد يدويًا', 'স্ক্যান করতে পারছেন না', 'スキャンできない', '手動で設定', '스캔할 수 없나요', '수동으로 설정', '无法扫描', '手動設定'];
+  var COOKIE_CONSENT_PHRASES = ['allow the use of cookies', 'use of cookies from instagram', 'use of cookies from meta', 'cookies from instagram on this browser', 'cookies and similar technologies', 'allow all cookies', 'allow essential and optional cookies', 'decline optional cookies', 'only allow essential cookies', 'manage cookies', 'cookie settings', 'cookies policy', 'разрешить использование файлов cookie', 'файлы cookie от instagram', 'разрешить все файлы cookie', 'отклонить необязательные файлы cookie', 'использование файлов cookie', 'дозволити використання файлів cookie', 'дозволити всі файли cookie', 'permitir el uso de cookies', 'permitir todas las cookies', 'rechazar cookies opcionales', 'autoriser l\'utilisation des cookies', 'autoriser tous les cookies', 'refuser les cookies optionnels', 'permitir o uso de cookies', 'permitir todos os cookies', 'recusar cookies opcionais', 'verwendung von cookies', 'alle cookies erlauben', 'optionale cookies ablehnen', 'alle akzeptieren', 'consenti l\'uso dei cookie', 'consenti tutti i cookie', 'rifiuta i cookie facoltativi', 'gebruik van cookies toestaan', 'alle cookies toestaan', 'optionele cookies weigeren', 'zezwól na używanie plików cookie', 'zezwól na wszystkie pliki cookie', 'odrzuć opcjonalne pliki cookie', 'çerezlerin kullanımına izin ver', 'tüm çerezlere izin ver', 'isteğe bağlı çerezleri reddet', 'izinkan penggunaan cookie', 'izinkan semua cookie', 'tolak cookie opsional', 'السماح باستخدام ملفات تعريف الارتباط', 'السماح بكل ملفات تعريف الارتباط', 'رفض ملفات تعريف الارتباط الاختيارية', 'اجازه استفاده از کوکی‌ها', 'پذیرش همه کوکی‌ها', 'کوکی‌های اختیاری', 'কুকিজ ব্যবহারের অনুমতি', 'সব কুকিজ অনুমতি দিন', 'ঐচ্ছিক কুকিজ প্রত্যাখ্যান', 'कुकीज़ के उपयोग की अनुमति', 'सभी कुकीज़ की अनुमति दें', 'कुकीज़ स्वीकार करें', 'सभी कुकीज़ स्वीकार करें', 'वैकल्पिक कुकीज़ अस्वीकार करें', 'કુકીઝના ઉપયોગની મંજૂરી', 'બધી કુકીઝને મંજૂરી આપો', 'વૈકલ્પિક કુકીઝ નકારો', 'cho phép sử dụng cookie', 'cho phép tất cả cookie', 'từ chối cookie tùy chọn', 'อนุญาตให้ใช้คุกกี้', 'อนุญาตคุกกี้ทั้งหมด', 'cookieの使用を許可', 'すべてのcookieを許可', 'cookieを許可', 'すべてのcookieを受け入れる', '必須およびオプションのcookieを許可', 'オプションのcookieを拒否', '쿠키 사용 허용', '모든 쿠키 허용', '선택적 쿠키 거부', '允许使用 cookie', '允许所有 cookie', '允許使用 cookie', '允許所有 cookie', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
+  var COOKIE_ACCEPT_BTN_WORDS = ['allow all cookies', 'allow essential and optional cookies', 'accept all cookies', 'accept all', 'allow cookies', 'decline optional cookies', 'only allow essential cookies', 'разрешить все файлы cookie', 'разрешить все cookie', 'принять все', 'разрешить необходимые и необязательные файлы cookie', 'отклонить необязательные файлы cookie', 'разрешить только необходимые файлы cookie', 'дозволити всі файли cookie', 'прийняти всі', 'відхилити необов’язкові файли cookie', 'permitir todas las cookies', 'aceptar todas', 'aceptar todas las cookies', 'rechazar cookies opcionales', 'autoriser tous les cookies', 'tout accepter', 'accepter tous les cookies', 'refuser les cookies optionnels', 'permitir todos os cookies', 'aceitar todos', 'aceitar todos os cookies', 'recusar cookies opcionais', 'alle cookies erlauben', 'alle cookies akzeptieren', 'alle akzeptieren', 'optionale cookies ablehnen', 'consenti tutti i cookie', 'accetta tutti i cookie', 'accetta tutto', 'rifiuta i cookie facoltativi', 'alle cookies toestaan', 'alle cookies accepteren', 'alles accepteren', 'optionele cookies weigeren', 'zezwól na wszystkie pliki cookie', 'zaakceptuj wszystkie', 'odrzuć opcjonalne pliki cookie', 'tüm çerezlere izin ver', 'tümünü kabul et', 'isteğe bağlı çerezleri reddet', 'izinkan semua cookie', 'terima semua', 'tolak cookie opsional', 'السماح بكل ملفات تعريف الارتباط', 'قبول الكل', 'رفض ملفات تعريف الارتباط الاختيارية', 'پذیرش همه کوکی‌ها', 'پذیرش همه', 'সব কুকিজ অনুমতি দিন', 'সব কুকি অনুমোদন করুন', 'সব গ্রহণ করুন', 'सभी कुकीज़ की अनुमति दें', 'सभी कुकीज़ स्वीकार करें', 'कुकीज़ की अनुमति दें', 'सभी स्वीकार करें', 'वैकल्पिक कुकीज़ अस्वीकार करें', 'બધી કુકીઝને મંજૂરી આપો', 'બધા સ્વીકારો', 'વૈકલ્પિક કુકીઝ નકારો', 'cho phép tất cả cookie', 'chấp nhận tất cả', 'từ chối cookie tùy chọn', 'อนุญาตคุกกี้ทั้งหมด', 'ยอมรับทั้งหมด', 'すべてのcookieを許可', 'すべてのcookieを受け入れる', 'cookieを許可', '必須およびオプションのcookieを許可', 'すべて許可', 'すべて同意', 'オプションのcookieを拒否', '모든 쿠키 허용', '모두 허용', '선택적 쿠키 거부', '允许所有 cookie', '全部允许', '全部接受', '允許所有 cookie', '全部允許', 'tillåt alla cookies', 'tillat alle informasjonskapsler', 'tillad alle cookies', 'salli kaikki evästeet', 'povolit všechny soubory cookie', 'povoliť všetky súbory cookie', 'permite toate modulele cookie', 'az összes cookie engedélyezése', 'να επιτρέπονται όλα τα cookie', 'разрешаване на всички бисквитки', 'dopusti sve kolačiće', 'дозволи све колачиће', 'dovoli vse piškotke', 'leisti visus slapukus', 'atļaut visas sīkdatnes', 'luba kõik küpsised'];
+  var REVEAL_KEY_WORDS = ['can\'t scan it', 'can’t scan it', 'cant scan it', 'can\'t scan', 'can’t scan', 'set up manually', 'setup manually', 'enter setup key', 'show key', 'view key', 'copy key', 'не удается отсканировать', 'не удаётся отсканировать', 'настроить вручную', 'показать ключ', 'no puedes escanear', 'configurar manualmente', 'vous ne pouvez pas scanner', 'configurer manuellement', 'não consegue ler', 'configurar manualmente', 'kannst du nicht scannen', 'manuell einrichten', 'taranamıyor', 'manuel olarak kur', 'لا يمكنك المسح', 'الإعداد يدويًا', 'স্ক্যান করতে পারছেন না', 'स्कैन नहीं कर सकते', 'मैन्युअल रूप से सेट अप करें', 'कुंजी दिखाएँ', 'સ્કેન કરી શકતા નથી', 'મેન્યુઅલી સેટ અપ કરો', 'કી બતાવો', 'スキャンできない', 'スキャンできません', '手動で設定', '手動でセットアップ', 'キーを表示', '스캔할 수 없나요', '수동으로 설정', '无法扫描', '手動設定'];
+  var CAPTCHA_CONFIRM_MODAL_PHRASES = ['help us confirm it\'s you', 'help us confirm it’s you', 'help us confirm that it\'s you', 'help us confirm that it’s you', 'complete the confirmation step', 'in order to continue', 'recaptcha enterprise', 'i\'m not a robot', 'i’m not a robot', 'im not a robot', 'помогите нам подтвердить, что это вы', 'помогите подтвердить, что это вы', 'подтвердите, что это вы', 'выполните шаг подтверждения', 'чтобы продолжить', 'я не робот', 'допоможіть нам підтвердити, що це ви', 'виконайте крок підтвердження', 'щоб продовжити', 'дапамажыце нам пацвердзіць, што гэта вы', 'я не робат', 'ayúdanos a confirmar que eres tú', 'completa el paso de confirmación', 'para continuar', 'no soy un robot', 'aidez-nous à confirmer que c\'est vous', 'aidez-nous à confirmer qu\'il s\'agit bien de vous', 'étape de confirmation', 'je ne suis pas un robot', 'ajude-nos a confirmar que é você', 'ajude-nos a confirmar que se trata de si', 'etapa de confirmação', 'não sou um robô', 'hilf uns zu bestätigen, dass du es bist', 'bestätigungsschritt', 'ich bin kein roboter', 'aiutaci a confermare che sei tu', 'passaggio di conferma', 'non sono un robot', 'help ons te bevestigen dat jij het bent', 'bevestigingsstap', 'ik ben geen robot', 'pomóż nam potwierdzić, że to ty', 'krok potwierdzenia', 'nie jestem robotem', 'bunun sen olduğunu onaylamamıza yardımcı ol', 'bu kişinin sen olduğunu doğrulamamıza yardımcı ol', 'doğrulama adımını tamamla', 'ben robot değilim', 'bantu kami mengonfirmasi bahwa ini anda', 'langkah konfirmasi', 'saya bukan robot', 'bantu kami mengesahkan bahawa ini anda', 'saya bukan robot', 'ساعدنا في تأكيد أنك أنت', 'ساعدنا على تأكيد أنك أنت', 'أكمل خطوة التأكيد', 'أنا لست برنامج روبوت', 'لست برنامج روبوت', 'به ما کمک کنید تأیید کنیم شما هستید', 'مرحله تأیید را تکمیل کنید', 'من ربات نیستم', 'ہماری یہ تصدیق کرنے میں مدد کریں کہ یہ آپ ہیں', 'تصدیقی مرحلہ مکمل کریں', 'میں روبوٹ نہیں ہوں', 'עזור לנו לאשר שזה אתה', 'עזור לנו לאמת שזה אתה', 'אני לא רובוט', 'এটা যে আপনি তা নিশ্চিত করতে আমাদের সাহায্য করুন', 'এটি যে আপনিই তা নিশ্চিত করতে সাহায্য করুন', 'নিশ্চিতকরণ ধাপটি সম্পূর্ণ করুন', 'আমি রোবট নই', 'यह पुष्टि करने में हमारी मदद करें कि यह आप हैं', 'पुष्टिकरण चरण पूरा करें', 'मैं रोबोट नहीं हूँ', 'giúp chúng tôi xác nhận đây là bạn', 'hoàn tất bước xác nhận', 'tôi không phải là người máy', 'ช่วยเรายืนยันว่าเป็นคุณ', 'ดำเนินการยืนยัน', 'ฉันไม่ใช่โปรแกรมอัตโนมัติ', 'ฉันไม่ใช่หุ่นยนต์', 'ご本人であることを確認するため', '本人確認にご協力ください', '確認ステップを完了', '私はロボットではありません', '본인인지 확인할 수 있도록 도와주세요', '확인 단계를 완료하세요', '로봇이 아닙니다', '帮助我们确认是你本人', '完成确认步骤', '我不是机器人', '協助我們確認這是你本人', '完成確認步驟', '我不是機器人', 'pomozte nám potvrdit, že jste to vy', 'nejsem robot', 'pomôžte nám potvrdiť, že ste to vy', 'nie som robot', 'ajută-ne să confirmăm că ești tu', 'nu sunt robot', 'segíts megerősíteni, hogy te vagy az', 'nem vagyok robot', 'βοηθήστε μας να επιβεβαιώσουμε ότι είστε εσείς', 'δεν είμαι ρομπότ', 'hjälp oss att bekräfta att det är du', 'jag är inte en robot', 'hjelp oss å bekrefte at det er deg', 'jeg er ikke en robot', 'hjælp os med at bekræfte, at det er dig', 'jeg er ikke en robot', 'auta meitä vahvistamaan, että kyseessä olet sinä', 'en ole robotti', 'помогнете ни да потвърдим, че сте вие', 'не съм робот', 'pomozite nam potvrditi da ste to vi', 'nisam robot', 'помозите нам да потврдимо да сте то ви', 'нисам робот', 'pomagajte nam potrditi, da ste to vi', 'nisem robot', 'ajuda\'ns a confirmar que ets tu', 'no soc un robot', 'aidake meil kinnitada, et see olete teie', 'ma ei ole robot', 'palīdziet mums apstiprināt, ka tas esat jūs', 'neesmu robots', 'padėkite mums patvirtinti, kad tai jūs', 'nesu robotas', 'na ndihmo të konfirmojmë se je ti', 'hjálpaðu okkur að staðfesta að þetta sért þú', 'help ons om te bevestig dat dit jy is', 'tusaidie kuthibitisha kuwa ni wewe', 'бұл сіз екеніңізді растауға көмектесіңіз', 'bu siz ekanligingizni tasdiqlashga yordam bering', 'bunun sən olduğunu təsdiqləməyimizə kömək et', 'დაგვეხმარეთ დადასტურებაში, რომ ეს თქვენ ხართ', 'օգնեք մեզ հաստատել, որ դա դուք եք', 'हे तुम्हीच आहात याची पुष्टी करण्यात आम्हाला मदत करा', 'यो तपाईं नै हुनुहुन्छ भनी पुष्टि गर्न हामीलाई मद्दत गर्नुहोस्', 'આ તમે જ છો તેની પુષ્ટિ કરવામાં અમારી મદદ કરો', 'ਇਹ ਪੁਸ਼ਟੀ ਕਰਨ ਵਿੱਚ ਸਾਡੀ ਮਦਦ ਕਰੋ ਕਿ ਇਹ ਤੁਸੀਂ ਹੋ', 'இது நீங்கள் தான் என்பதை உறுதிப்படுத்த உதவவும்', 'ఇది మీరే అని నిర్ధారించడంలో మాకు సహాయపడండి', 'ಇದು ನೀವೇ ಎಂದು ದೃಢೀಕರಿಸಲು ನಮಗೆ ಸಹಾಯ ಮಾಡಿ', 'ഇത് നിങ്ങളാണെന്ന് സ്ഥിരീകരിക്കാൻ ഞങ്ങളെ സഹായിക്കൂ', 'මෙය ඔබම බව තහවුරු කිරීමට අපට උදව් කරන්න', 'ଏହା ଆପଣ ବୋଲି ନିଶ୍ଚିତ କରିବାରେ ଆମକୁ ସାହାଯ୍ୟ କରନ୍ତୁ', 'tulungan kaming kumpirmahin na ikaw ito', 'hindi ako robot', 'သင်ဖြစ်ကြောင်း အတည်ပြုရန် ကူညီပါ', 'ជួយយើងបញ្ជាក់ថាជាអ្នក', 'ຊ່ວຍພວກເຮົາຢືນຢັນວ່າແມ່ນທ່ານ', 'እርስዎ መሆንዎን እንድናረጋግጥ ያግዙን', 'та мөн гэдгийг баталгаажуулахад тусална уу'];
+  var SIGNUP_LINK_WORDS = ['sign up', 'signup', 'create new account', 'create account', 'create an account', 'зарегистрироваться', 'создать новый аккаунт', 'создать аккаунт', 'rekisteröidy', 'luo uusi tili', 'luo tili', '登録する', '登録', '新規登録', 'サインアップ', 'アカウント登録', 'アカウント作成', 'アカウントを作成', '新しいアカウントを作成', '新しいアカウントを作成する', 'アカウント新規登録', '新規アカウントを作成', 'সাইন আপ করুন', 'সাইন আপ', 'নিবন্ধন করুন', 'নতুন অ্যাকাউন্ট তৈরি করুন', 'অ্যাকাউন্ট তৈরি করুন', 'التسجيل', 'سجّل', 'سجل', 'إنشاء حساب جديد', 'إنشاء حساب', 'تسجيل حساب جديد', 'regístrate', 'registrarte', 'registrarse', 'crear cuenta nueva', 'crear una cuenta', 'inscrivez-vous', 's\'inscrire', 's’inscrire', 'créer un nouveau compte', 'créer un compte', 'registrieren', 'neues konto erstellen', 'konto erstellen', 'cadastre-se', 'cadastrar-se', 'cadastrar', 'registar', 'criar nova conta', 'criar uma conta', '가입하기', '회원가입', '새 계정 만들기', '계정 만들기', '注册', '创建新账户', '创建新账号', '注册新账号', '注册新账户', '新建账户', '註冊', '建立新帳號', '建立帳號', '建立新帳戶', '註冊新帳號', '開立新帳號', 'साइन अप करें', 'साइन अप', 'नया अकाउंट बनाएँ', 'नया अकाउंट बनाएं', 'अकाउंट बनाएँ', 'अकाउंट बनाएं', 'नया खाता बनाएँ', 'नया खाता बनाएं', 'खाता बनाएँ', 'खाता बनाएं', 'रजिस्टर करें', 'kaydol', 'kayıt ol', 'yeni hesap oluştur', 'hesap oluştur', 'daftar', 'buat akun baru', 'buat akun', 'cipta akaun baharu', 'buat akaun baharu', 'đăng ký', 'tạo tài khoản mới', 'tạo tài khoản', 'สมัครใช้งาน', 'ลงทะเบียน', 'สร้างบัญชีใหม่', 'iscriviti', 'crea un nuovo account', 'crea nuovo account', 'crea account', 'registreren', 'nieuw account maken', 'account aanmaken', 'zarejestruj się', 'utwórz nowe konto', 'załóż konto', 'зареєструватися', 'створити новий обліковий запис', 'створити обліковий запис', 'سائن اپ کریں', 'سائن اپ', 'نیا اکاؤنٹ بنائیں', 'mag-sign up', 'gumawa ng bagong account', 'gumawa ng account', 'ثبت‌نام', 'ثبت نام', 'ایجاد حساب جدید', 'ساخت حساب جدید', 'הירשם', 'הירשמו', 'הרשמה', 'צור חשבון חדש', 'פתיחת חשבון חדש', 'registrera dig', 'skapa nytt konto', 'skapa konto', 'registrer deg', 'opprett ny konto', 'lag ny konto', 'opret dig', 'tilmeld dig', 'opret ny konto', 'înscrie-te', 'înregistrează-te', 'creează un cont nou', 'creează cont', 'zaregistrujte se', 'zaregistrovat se', 'vytvořit nový účet', 'zaregistrujte sa', 'registrovať sa', 'vytvoriť nový účet', 'regisztráció', 'regisztrálok', 'új fiók létrehozása', 'fiók létrehozása', 'εγγραφείτε', 'εγγραφή', 'δημιουργία νέου λογαριασμού', 'δημιουργία λογαριασμού', 'registreer', 'skep nuwe rekening', 'skep \'n rekening', 'регистрирайте се', 'регистрация', 'създаване на нов акаунт', 'registriraj se', 'registrirajte se', 'stvori novi račun', 'napravi novi račun', 'ustvari nov račun', 'региструј се', 'региструјте се', 'направи нови налог', 'креирај налог', 'સાઇન અપ કરો', 'સાઇન અપ', 'નવું એકાઉન્ટ બનાવો', 'નવું ખાતું બનાવો', 'એકાઉન્ટ બનાવો', 'નોંધણી કરો', 'ಸೈನ್ ಅಪ್ ಮಾಡಿ', 'ಸೈನ್ ಅಪ್', 'ಹೊಸ ಖಾತೆಯನ್ನು ರಚಿಸಿ', 'സൈൻ അപ്പ് ചെയ്യുക', 'സൈൻ അപ്പ്', 'പുതിയ അക്കൗണ്ട് സൃഷ്‌ടിക്കുക', 'साइन अप करा', 'नवीन खाते तयार करा', 'साइन अप गर्नुहोस्', 'नयाँ खाता सिर्जना गर्नुहोस्', 'ਸਾਈਨ ਅੱਪ ਕਰੋ', 'ਸਾਈਨ ਅੱਪ', 'ਨਵਾਂ ਖਾਤਾ ਬਣਾਓ', 'ਨਵਾਂ ਅਕਾਊਂਟ ਬਣਾਓ', 'ਅਕਾਊਂਟ ਬਣਾਓ', 'பதிவு செய்க', 'பதிவு செய்', 'புதிய கணக்கை உருவாக்கவும்', 'సైన్ అప్ చేయండి', 'సైన్ అప్', 'కొత్త ఖాతాను సృష్టించండి', 'ලියාපදිංචි වන්න', 'නව ගිණුමක් සාදන්න', 'ସାଇନ୍ ଅପ୍ କରନ୍ତୁ', 'ସାଇନ୍ ଅପ୍', 'ନୂଆ ଆକାଉଣ୍ଟ ତିଆରି କରନ୍ତୁ', 'regjistrohu', 'krijo llogari të re', 'գրանցվել', 'ստեղծել նոր հաշիվ', 'qeydiyyatdan keç', 'yeni hesab yarat', 'зарэгістравацца', 'стварыць новы акаўнт', 'registruj se', 'kreiraj novi račun', 'စာရင်းသွင်းမည်', 'အကောင့်အသစ်ဖွင့်မည်', 'registra\'t', 'registra’t', 'crea un compte nou', 'registreeru', 'loo uus konto', 'რეგისტრაცია', 'ახალი ანგარიშის შექმნა', 'skrá sig', 'búa til nýjan reikning', 'тіркелу', 'жаңа тіркелгі жасау', 'ចុះឈ្មោះ', 'បង្កើតគណនីថ្មី', 'ລົງທະບຽນ', 'ສ້າງບັນຊີໃໝ່', 'reģistrēties', 'izveidot jaunu kontu', 'registruotis', 'sukurti naują paskyrą', 'бүртгүүлэх', 'шинэ бүртгэл үүсгэх', 'نوم لیکنه وکړئ', 'نوی حساب جوړ کړئ', 'jisajili', 'fungua akaunti mpya', 'ro‘yxatdan o‘tish', 'ro\'yxatdan o\'tish', 'yangi hisob yaratish', 'ቅያር', 'አዲስ መለያ ፍጠር', 'ይመዝገቡ'];
+  var USE_OTHER_PROFILE_WORDS = [
+    'use another profile', 'usar otro perfil', 'utiliser un autre profil', 'anderes profil verwenden',
+    'usar outro perfil', 'usa un altro profilo', 'दूसरी प्रोफ़ाइल', 'किसी दूसरे प्रोफ़ाइल', 'अन्य प्रोफ़ाइल',
+    'અન્ય પ્રોફાઇલ', '別のプロフィール', '別のアカウント', '使用其他个人主页', '使用其他個人檔案',
+    'অন্য প্রোফাইল', 'другой профиль', 'інший профіль', 'استخدام ملف شخصي آخر'
+  ];
   var SUPPORTED_LANG_CODES = ["en","ru","uk","be","bg","sr","kk","uz","es","pt","fr","de","it","nl","ca","ro","pl","cs","sk","hu","hr","sl","lt","lv","et","sq","sv","nb","no","nn","da","fi","is","el","tr","az","ka","hy","ar","fa","ur","he","iw","ps","bn","hi","ne","mr","gu","pa","ta","te","kn","ml","si","or","id","in","ms","tl","fil","vi","th","my","km","lo","ja","ko","zh","sw","af","am","mn"];
 
   var WX_LANG_POPUP_ID = 'wx-lang-unsupported-popup';
@@ -3865,12 +3938,25 @@ function wxDownloadTxtFile(filename, lines) {
         parts.push(el.getAttribute('placeholder') || '');
         parts.push(el.name || '');
         parts.push(el.id || '');
+        var lby = el.getAttribute('aria-labelledby');
+        if (lby) {
+          lby.split(/s+/).forEach(function (lid) {
+            var le = lid ? document.getElementById(lid) : null;
+            if (le && le.textContent) parts.push(le.textContent);
+          });
+        }
       }
       if (el.labels) { for (var i = 0; i < el.labels.length; i++) parts.push(el.labels[i].textContent || ''); }
       var prev = el.previousElementSibling;
-      if (prev && /^(label|span|div)$/i.test(prev.tagName) && String(prev.textContent || '').trim().length <= 40) parts.push(prev.textContent || '');
-      var p = el.parentElement;
-      if (p && p.tagName !== 'FORM' && String(p.textContent || '').trim().length <= 60) parts.push(p.textContent || '');
+      if (prev && !prev.querySelector('input, textarea, select') && String(prev.textContent || '').trim().length <= 48) parts.push(prev.textContent || '');
+      var anc = el.parentElement;
+      for (var d = 0; d < 4 && anc; d++) {
+        if (anc.closest && anc.closest('#ig-autofill-panel, #igaf-fab')) break;
+        if (anc.tagName === 'FORM' || anc.querySelectorAll('input:not([type="hidden"]), textarea').length > 1) break;
+        var tAnc = String(anc.textContent || '').trim();
+        if (tAnc && tAnc.length <= 72) parts.push(tAnc);
+        anc = anc.parentElement;
+      }
     } catch (e) {}
     return parts.join(' ').toLowerCase();
   }
@@ -3963,13 +4049,34 @@ function wxDownloadTxtFile(filename, lines) {
   }
 
   function findSignupSendButton(form, usernameEl) {
-    var minTop = usernameEl ? usernameEl.getBoundingClientRect().bottom - 10 : -99999;
-    var allBtns = Array.prototype.slice.call(
+    // Use the lowest visible non-hidden input as the positional anchor (fallback to -99999 so off-screen/scrolled buttons still match!)
+    var minTop = -99999;
+    try {
+      if (usernameEl && usernameEl.getBoundingClientRect) {
+        var ur = usernameEl.getBoundingClientRect();
+        if (ur && ur.height > 0) minTop = ur.bottom - 14;
+      }
+    } catch (e) {}
+    var rawBtns = Array.prototype.slice.call(
       document.querySelectorAll('button, [role="button"], input[type="submit"]')
     ).filter(function (el) {
       if (!visibleFast(el)) return false;
+      if (el.closest && el.closest('header, nav, footer')) return false;
+      var t = String(el.textContent || el.value || '').trim().toLowerCase();
+      if (t && t.indexOf('facebook') !== -1) return false;
+      if (t && EXCLUDE_SECONDARY_WORDS.some(function (w) { return w && t.indexOf(w) !== -1; })) return false;
       var r = el.getBoundingClientRect();
-      return r.width >= 110 && r.height >= 28 && r.top >= minTop;
+      return r.width >= 85 && r.height >= 24;
+    });
+
+    var allBtns = rawBtns.filter(function (el) {
+      return el.getBoundingClientRect().top >= minTop;
+    });
+    if (!allBtns.length) allBtns = rawBtns;
+
+    // Sort strictly top-to-bottom so Submit ALWAYS beats secondary buttons ("I already have an account") below it in EVERY language!
+    allBtns.sort(function (a, b) {
+      return a.getBoundingClientRect().top - b.getBoundingClientRect().top;
     });
 
     for (var i = 0; i < allBtns.length; i++) {
@@ -3983,15 +4090,23 @@ function wxDownloadTxtFile(filename, lines) {
     var s2 = document.querySelector('form button[type="submit"], form input[type="submit"]');
     if (s2 && visibleFast(s2)) return s2;
 
-    var blueBtns = allBtns.filter(function (b) { return b.getBoundingClientRect().width >= 160 && isPrimaryBlueButton(b); });
-    if (blueBtns.length) return blueBtns[blueBtns.length - 1];
+    var blueBtns = allBtns.filter(function (b) { return b.getBoundingClientRect().width >= 120 && isPrimaryBlueButton(b); });
+    if (blueBtns.length) return blueBtns[0];
 
     for (var j = 0; j < allBtns.length; j++) {
       var tSub = String(allBtns[j].textContent || allBtns[j].value || '').trim().toLowerCase();
-      if (tSub.length <= 28 && SEND_SUBMIT_WORDS.some(function (w) { return tSub.indexOf(w) !== -1; })) return allBtns[j];
+      if (tSub.length <= 42 && (SEND_SUBMIT_WORDS.some(function (w) { return tSub.indexOf(w) !== -1; }) || CONTINUE_NEXT_WORDS.some(function (w) { return tSub === w || tSub.indexOf(w) !== -1; }))) return allBtns[j];
     }
-    var wideBtns = allBtns.filter(function (b) { return b.getBoundingClientRect().width >= 200; });
-    return wideBtns.length ? wideBtns[wideBtns.length - 1] : (allBtns.length ? allBtns[allBtns.length - 1] : null);
+    var wideBtns = allBtns.filter(function (b) { return b.getBoundingClientRect().width >= 130; });
+    return wideBtns.length ? wideBtns[0] : (allBtns.length ? allBtns[0] : null);
+  }
+
+  function isUsernameInput(el) {
+    if (!el) return false;
+    var attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.getAttribute('autocomplete') || '')).toLowerCase();
+    if (attr.indexOf('username') !== -1 || attr.indexOf('user_name') !== -1) return true;
+    var txt = fieldText(el);
+    return USERNAME_WORDS.some(function (w) { return w && txt.indexOf(w) !== -1; });
   }
 
   function isFullNameInput(el) {
@@ -3999,11 +4114,11 @@ function wxDownloadTxtFile(filename, lines) {
     var attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.getAttribute('autocomplete') || '')).toLowerCase();
     if (attr.indexOf('fullname') !== -1 || attr === 'name' || attr.indexOf('full_name') !== -1) return true;
     var txt = fieldText(el);
-    if (USERNAME_WORDS.some(function (w) { return txt.indexOf(w) !== -1; })) return false;
-    return FULLNAME_WORDS.some(function (w) { return txt.indexOf(w) !== -1; });
+    if (USERNAME_WORDS.some(function (w) { return w && txt.indexOf(w) !== -1; })) return false;
+    return FULLNAME_WORDS.some(function (w) { return w && txt.indexOf(w) !== -1; });
   }
 
-  // Exact v2.5.0 label-first field detection (Email -> exclude Full Name -> Username)
+  // Exact v2.5.0 label-first field detection + Meta Unified positional fallback (Email -> Password -> DOB -> Name -> Username)
   function findFields() {
     var inputs = visibleInputs();
     var textInputs = inputs.filter(function (el) {
@@ -4014,47 +4129,75 @@ function wxDownloadTxtFile(filename, lines) {
     var used = [];
     function take(el) { if (el && used.indexOf(el) === -1) used.push(el); return el; }
 
-    // 1) Email: on-screen label first, then attr/type, then topmost visual text input
+    // 1) Email: on-screen label first, then attr/type
     var email =
       inputUnderLabel(EMAIL_WORDS) ||
-      findByAttr(textInputs, ['emailorphone', 'email']) ||
+      findByAttr(textInputs, ['emailorphone', 'email', 'contact_point']) ||
+      findByLabel(textInputs, EMAIL_WORDS, used) ||
       textInputs.filter(function (el) { return (el.type || '').toLowerCase() === 'email'; })[0] ||
       null;
-    if (!email && textInputs.length >= 2) {
-      var v0 = visualOrder(textInputs);
-      if (v0[0]) email = v0[0];
-    }
     take(email);
 
-    // 2) Full Name ("Название" / "Имя и фамилия"): detect FIRST to strictly EXCLUDE it (never filled!)
+    // 2) Full Name ("નામ" / "नाम" / "お名前" / "Название"): detect FIRST to strictly EXCLUDE Username inputs!
+    var fullNameExclude = used.concat(textInputs.filter(isUsernameInput));
     var fullName =
-      inputUnderLabel(FULLNAME_WORDS, used) ||
+      inputUnderLabel(FULLNAME_WORDS, fullNameExclude) ||
       findByAttr(textInputs.filter(function (el) { return used.indexOf(el) === -1; }), ['fullname', 'full_name']) ||
-      findByLabel(textInputs, FULLNAME_WORDS, used) ||
+      findByLabel(textInputs.filter(function (el) { return fullNameExclude.indexOf(el) === -1; }), FULLNAME_WORDS, fullNameExclude) ||
       null;
     take(fullName);
 
-    // 3) Username ("Имя пользователя" / "Username"): on-screen label first, then attr, then fieldText,
-    //    then lowest remaining text input (email & fullName are already excluded!)
+    // 3) Username: on-screen label first, then attr, then fieldText
     var remaining = textInputs.filter(function (el) { return used.indexOf(el) === -1; });
     var username =
       inputUnderLabel(USERNAME_WORDS, used) ||
-      findByAttr(remaining, ['username', 'login']) ||
+      findByAttr(remaining, ['username', 'user_name', 'login']) ||
       findByLabel(remaining, USERNAME_WORDS, used) ||
       null;
-    if (!username && textInputs.length >= 3) {
-      var vv = visualOrder(textInputs);
-      for (var i = vv.length - 1; i >= 0; i--) {
-        if (used.indexOf(vv[i]) === -1 && !isFullNameInput(vv[i])) { username = vv[i]; break; }
-      }
-    }
     take(username);
 
-    // 4) If fullName wasn't matched by label yet, identify remaining box above Username to exclude it
+    // 4) Positional fallback across Meta Unified (Email -> Password -> DOB -> Name -> Username) & Classic layouts
+    var vAll = visualOrder(textInputs);
+    if (!email && vAll.length >= 2) {
+      for (var ei = 0; ei < vAll.length; ei++) {
+        if (used.indexOf(vAll[ei]) === -1) { email = vAll[ei]; break; }
+      }
+      take(email);
+    }
+    var remVisual = vAll.filter(function (el) { return used.indexOf(el) === -1; });
+    if (password && remVisual.length) {
+      var pwTop = password.getBoundingClientRect ? password.getBoundingClientRect().top : 0;
+      var abovePw = remVisual.filter(function (el) {
+        var top = el.getBoundingClientRect ? el.getBoundingClientRect().top : 0;
+        return pwTop > 0 ? top < pwTop : false;
+      });
+      var belowPw = remVisual.filter(function (el) { return abovePw.indexOf(el) === -1; });
+      var pool = belowPw.length ? belowPw : abovePw;
+      if (!fullName && !username && pool.length >= 2) {
+        fullName = pool[0];
+        username = pool[pool.length - 1];
+        take(fullName);
+        take(username);
+      } else if (!username && pool.length) {
+        for (var ui = pool.length - 1; ui >= 0; ui--) {
+          if (!isFullNameInput(pool[ui])) { username = pool[ui]; break; }
+        }
+        if (!username) username = pool[pool.length - 1];
+        take(username);
+      } else if (!fullName && pool.length) {
+        fullName = pool[0];
+        take(fullName);
+      }
+    }
+    if (!username && textInputs.length >= 3) {
+      for (var i = vAll.length - 1; i >= 0; i--) {
+        if (used.indexOf(vAll[i]) === -1 && !isFullNameInput(vAll[i])) { username = vAll[i]; break; }
+      }
+      take(username);
+    }
     if (!fullName && textInputs.length >= 3) {
-      var v2 = visualOrder(textInputs);
-      for (var k = v2.length - 1; k >= 0; k--) {
-        if (used.indexOf(v2[k]) === -1) { fullName = v2[k]; break; }
+      for (var k = vAll.length - 1; k >= 0; k--) {
+        if (used.indexOf(vAll[k]) === -1) { fullName = vAll[k]; break; }
       }
       take(fullName);
     }
@@ -4520,7 +4663,7 @@ function wxDownloadTxtFile(filename, lines) {
       }
     }
     await fillField(lowest, username, 'Username (lowest box)');
-    await sleep(300);
+    await sleep(45);
     return lowest.value === username;
   }
 
@@ -4528,44 +4671,55 @@ function wxDownloadTxtFile(filename, lines) {
     fillingSignupNow = true;
     try {
       if (!isActiveRun(token)) return;
-      setStatusLabel('Step 1: Filling signup form...');
+      setStatusLabel('Step 1: Instant copy-paste signup fill...');
       var f = findFields();
 
       var s1p = data.password ? await fillField(f.password, data.password, 'Password') : false;
       if (!isActiveRun(token)) return;
-      await sleep(160);
+      await sleep(35);
 
       var s2 = await fillDOB(dobStr || CONFIG.DEFAULT_DOB, token);
       if (!isActiveRun(token)) return;
-      await sleep(160);
+      await sleep(35);
 
-      // Step 3: Username — exact v2.5.0 label-first fill (never touches Name box!)
+      // Step 2b: Full Name (required on Meta Unified Signup — fill BEFORE Username so Submit unlocks immediately!)
       closeMenu();
-      await sleep(180);
+      await sleep(40);
+      f = findFields();
+      var fullNameVal = String(data.fullName || data.firstName || '').trim();
+      if (fullNameVal && f.fullName && f.fullName !== f.username && f.fullName !== f.email) {
+        if (f.fullName.value !== fullNameVal) {
+          await fillField(f.fullName, fullNameVal, 'Full Name');
+          if (!isActiveRun(token)) return;
+          await sleep(30);
+        }
+      }
+
+      // Step 3: Username — exact label-first instant paste (never touches Name box!)
       f = findFields();
       var s3 = false;
-      if (data.username && !f.username) { await sleep(600); f = findFields(); }
+      if (data.username && !f.username) { await sleep(220); f = findFields(); }
       if (data.username && f.username) {
         s3 = await fillField(f.username, data.username, 'Username');
         if (!s3 || f.username.value !== data.username) {
-          await sleep(450);
+          await sleep(120);
           f = findFields();
           if (f.username) s3 = await fillField(f.username, data.username, 'Username (retry)');
         }
         await ensureUsernameInLowestBox(data.username);
         f = findFields();
         s3 = !!(f.username && f.username.value === data.username);
-        if (f.fullName && f.fullName.value === data.username) {
-          setNativeValue(f.fullName, '');
-          log('Cleared accidental Login value from Name box');
+        if (f.fullName && f.fullName !== f.username && f.fullName.value === data.username) {
+          setNativeValue(f.fullName, fullNameVal || '');
+          log('Restored Name box after accidental Login overlap');
         }
       } else {
         log('Username field not found — skipped to avoid wrong box');
       }
       if (!isActiveRun(token)) return;
-      await sleep(160);
+      await sleep(35);
 
-      // Step 4: Email LAST
+      // Step 4: Email LAST (instant paste)
       f = findFields();
       var s4 = data.email ? await fillField(f.email, data.email, 'Email') : false;
       if (!isActiveRun(token)) return;
@@ -4589,55 +4743,100 @@ function wxDownloadTxtFile(filename, lines) {
         } else {
           s3 = true;
         }
-        if (fu.fullName && fu.fullName.value === data.username) {
-          setNativeValue(fu.fullName, '');
+        if (fu.fullName && fu.fullName !== fu.username && fu.fullName.value === data.username) {
+          setNativeValue(fu.fullName, fullNameVal || '');
         }
       }
 
       showSummary({ Password: s1p, DOB: s2, Username: s3, Email: s4 });
-      runtimeState.signupSubmitted = true;
-      saveState();
       if (!isActiveRun(token)) return;
       if (!doSubmit) {
+        runtimeState.signupSubmitted = true;
+        saveState();
         await completeWorkflowAndReset('Form filled — Account Details cleared & stopped.', true);
         return;
       }
 
-      var delayMs = Math.max(0, CONFIG.SUBMIT_DELAY_MS);
+      // Blur active input so Instagram validates Email/Username and enables Submit immediately
+      try {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      } catch (e) {}
+
+      var delayMs = Math.min(Math.max(0, CONFIG.SUBMIT_DELAY_MS), 400);
       if (delayMs > 0) {
-        setStatusLabel('Step 1: Email filled — clicking Send in ' + (delayMs / 1000) + 's...');
+        setStatusLabel('Step 1: Pasted — clicking Submit...');
         var waited = 0;
         while (waited < delayMs) {
-          await sleep(120);
-          waited += 120;
+          await sleep(80);
+          waited += 80;
           if (!isActiveRun(token)) return;
         }
       }
 
       var sendBtn = null;
-      for (var w = 0; w < 12; w++) {
+      for (var w = 0; w < 18; w++) {
         if (!isActiveRun(token)) return;
         f = findFields();
-        if (f.submit && isButtonEnabled(f.submit)) { sendBtn = f.submit; break; }
-        await sleep(200);
+        if (f.submit) {
+          if (w === 0) {
+            try { f.submit.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+          }
+          if (isButtonEnabled(f.submit)) { sendBtn = f.submit; break; }
+        }
+        await sleep(120);
+      }
+      if (!sendBtn && f && f.submit && !f.submit.disabled && f.submit.getAttribute('aria-disabled') !== 'true') {
+        sendBtn = f.submit;
       }
       if (!isActiveRun(token)) return;
 
       if (sendBtn) {
+        runtimeState.signupSubmitted = true;
+        saveState();
         log('Step 1: Clicking Send/Submit ("' + String(sendBtn.textContent || sendBtn.value || '').trim() + '")');
-        await safeClickButton(sendBtn);
-        await sleep(1200);
-        if (!isActiveRun(token)) return;
-        if (hasVisiblePasswordInput(document)) {
-          var retrySend = findFields().submit;
-          if (retrySend && isButtonEnabled(retrySend)) {
-            await safeClickButton(retrySend);
+        try { sendBtn.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+        await safeClickButton(sendBtn, token);
+        for (var rTry = 0; rTry < 3; rTry++) {
+          await sleep(1100);
+          if (!isActiveRun(token)) return;
+          if (!hasVisiblePasswordInput(document) || isSignupCaptchaConfirmModal() || findVisibleCodeInput(document)) break;
+          if (document.querySelector('#ssfErrorAlert, [role="alert"], input[aria-invalid="true"]')) break;
+          var retryFields = findFields();
+          // Re-verify fields stayed populated before retrying Submit
+          if (fullNameVal && retryFields.fullName && retryFields.fullName !== retryFields.username && !retryFields.fullName.value) {
+            await fillField(retryFields.fullName, fullNameVal, 'Full Name (retry)');
+          }
+          if (retryFields.submit && (isButtonEnabled(retryFields.submit) || (!retryFields.submit.disabled && retryFields.submit.getAttribute('aria-disabled') !== 'true'))) {
+            log('Step 1: Retrying Submit click (' + (rTry + 1) + '/3)...');
+            try { retryFields.submit.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+            await safeClickButton(retryFields.submit, token);
+            if (retryFields.submit.type === 'submit' && retryFields.form && typeof retryFields.form.requestSubmit === 'function') {
+              try { retryFields.form.requestSubmit(retryFields.submit); } catch (e) {}
+            }
+          } else if (retryFields.form && typeof retryFields.form.requestSubmit === 'function') {
+            try { retryFields.form.requestSubmit(); } catch (e) {}
           }
         }
-      } else if (f.form && f.form.requestSubmit) {
-        try { f.form.requestSubmit(); } catch (e) {}
+      } else {
+        // Try native form submit if available, otherwise keep signupSubmitted=false so next tick retries cleanly!
+        var formSubmitted = false;
+        if (f && f.form && typeof f.form.requestSubmit === 'function') {
+          try { f.form.requestSubmit(); formSubmitted = true; } catch (e) {}
+        }
+        runtimeState.signupSubmitted = formSubmitted;
+        saveState();
+        if (!formSubmitted) {
+          setStatusLabel('Step 1: Waiting for Submit button...');
+          log('Step 1: Submit button not ready yet — will retry on next tick.');
+        }
       }
       if (!isActiveRun(token) || isHumanChallengePage()) return;
+      if (isSignupCaptchaConfirmModal()) {
+        setStatusLabel('Step 1.5: Complete reCAPTCHA — auto-clicks Next when unlocked...');
+        return;
+      }
       setStatusLabel('Step 2: Waiting for 6-digit code...');
     } finally {
       fillingSignupNow = false;
@@ -4786,9 +4985,6 @@ function wxDownloadTxtFile(filename, lines) {
     } catch (e) {}
     var fallbackKey = wxExtractBase32Key(String(dlg.innerText || dlg.textContent || ''));
     if (fallbackKey) return fallbackKey;
-    if (dlg !== document.body && document.body) {
-      return extract2faKeyFromDialog(document.body);
-    }
     return '';
   }
 
@@ -4937,9 +5133,79 @@ function wxDownloadTxtFile(filename, lines) {
     return false;
   }
 
+  function hasVisibleCaptchaWidget() {
+    try {
+      var capNodes = document.querySelectorAll(
+        'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="arkoselabs"], iframe[title*="recaptcha" i], .g-recaptcha, #recaptcha, div[class*="recaptcha" i]'
+      );
+      for (var i = 0; i < capNodes.length; i++) {
+        var el = capNodes[i];
+        if (!visibleFast(el)) continue;
+        var r = el.getBoundingClientRect();
+        if (r && r.width >= 28 && r.height >= 22) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function isSignupCaptchaConfirmModal() {
+    if (!isMainInstagramHost() || isAccountsCenterHost()) return false;
+    var p = String(location.pathname || '/').toLowerCase();
+    if (/^\/(challenge|checkpoint|accounts\/suspended|accounts\/logout|consent|privacy\/checks|cookies|cookie_consent)(\/|$)/i.test(p) || p.indexOf('/consent/') !== -1) {
+      return false;
+    }
+    if (hasVisibleCaptchaWidget()) return true;
+    var dlg = getActiveDialog();
+    if (dlg && dlg !== document.body) {
+      var dTxt = getVisibleDialogText(dlg);
+      if (CAPTCHA_CONFIRM_MODAL_PHRASES.some(function (phrase) { return dTxt.indexOf(phrase) !== -1; })) {
+        return true;
+      }
+    }
+    if (!hasVisiblePasswordInput(document) && !findVisibleCodeInput(document)) {
+      var pTxt = getPageTextWithoutPanel();
+      if (CAPTCHA_CONFIRM_MODAL_PHRASES.some(function (phrase) { return pTxt.indexOf(phrase) !== -1; })) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findCaptchaConfirmButton() {
+    var dlg = getActiveDialog();
+    var scope = (dlg && dlg !== document.body) ? dlg : document;
+    var btn = findPrimaryActionButton(
+      scope,
+      CONTINUE_NEXT_WORDS.concat(SEND_SUBMIT_WORDS, DONE_BTN_WORDS),
+      EXCLUDE_SECONDARY_WORDS
+    );
+    if (!btn && scope !== document) {
+      btn = findPrimaryActionButton(
+        document,
+        CONTINUE_NEXT_WORDS.concat(SEND_SUBMIT_WORDS, DONE_BTN_WORDS),
+        EXCLUDE_SECONDARY_WORDS
+      );
+    }
+    if (!btn) {
+      var dlgScope = (dlg && dlg !== document.body) ? dlg : null;
+      var wideBtns = Array.prototype.slice.call(scope.querySelectorAll('button, [role="button"], input[type="submit"]')).filter(function (el) {
+        if (el.closest && el.closest('#ig-autofill-panel, #igaf-fab')) return false;
+        if (!isVisibleInDialog(el, dlgScope)) return false;
+        var r = el.getBoundingClientRect();
+        if (r.width < 140 || r.height < 32 || r.top < (window.innerHeight || 600) * 0.4) return false;
+        var t = String(el.textContent || el.value || '').trim().toLowerCase();
+        if (!t || t === '×' || t === 'x' || t.length > 48) return false;
+        if (CANCEL_WORDS.indexOf(t) !== -1 || EXCLUDE_SECONDARY_WORDS.some(function (ex) { return t.indexOf(ex) !== -1; })) return false;
+        return true;
+      });
+      if (wideBtns.length) btn = wideBtns[wideBtns.length - 1];
+    }
+    return (btn && isButtonEnabled(btn)) ? btn : null;
+  }
+
   function isHumanChallengePage() {
     if (!isMainInstagramHost()) return false;
-    if (hasVisiblePasswordInput(document) || findVisibleCodeInput(document) || isCookieConsentScreen(document) || isActualSignupFormPage()) return false;
+    if (hasVisiblePasswordInput(document) || findVisibleCodeInput(document) || isCookieConsentScreen(document) || isActualSignupFormPage() || isSignupCaptchaConfirmModal()) return false;
     var p = location.pathname || '/';
     if (/^\/(challenge|checkpoint|accounts\/suspended)(\/|$)/i.test(p)) return true;
     var txt = getPageTextWithoutPanel();
@@ -5235,14 +5501,28 @@ function wxDownloadTxtFile(filename, lines) {
     return btns.length ? btns[0] : null;
   }
 
+  function hasSavedAccountCardOrCreateBtn() {
+    var candidates = document.querySelectorAll('button, [role="button"], a, [role="link"]');
+    for (var i = 0; i < candidates.length; i++) {
+      var el = candidates[i];
+      if (!visibleFast(el)) continue;
+      var t = String(el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!t || t.length > 64) continue;
+      if (USE_OTHER_PROFILE_WORDS.some(function (w) { return t.indexOf(w) !== -1; })) return true;
+      if (SIGNUP_LINK_WORDS.some(function (w) { return t === w || (t.length <= 42 && t.indexOf(w) !== -1); })) return true;
+    }
+    return false;
+  }
+
   function isLoggedOutLandingOrLoginPage() {
     if (!isMainInstagramHost()) return false;
-    if (isHumanChallengePage() || isCookieConsentScreen(document) || findVisibleCodeInput(document) || isActualSignupFormPage()) return false;
+    if (isHumanChallengePage() || isCookieConsentScreen(document) || findVisibleCodeInput(document) || isActualSignupFormPage() || isSignupCaptchaConfirmModal()) return false;
     var p = location.pathname || '/';
     if (/^\/accounts\/login/i.test(p)) return true;
     if (hasVisiblePasswordInput(document)) return true;
+    var hasLoggedInNav = !!document.querySelector('nav, [role="navigation"], a[href="/direct/inbox/"], a[href*="/explore/"], a[href*="/reels/"], a[href*="/accounts/edit/"]');
     var loginOrSignupLink = document.querySelector('a[href*="/accounts/emailsignup"], a[href*="/accounts/login"]');
-    if (loginOrSignupLink && visibleFast(loginOrSignupLink) && !document.querySelector('nav, a[href="/direct/inbox/"], a[href*="/explore/"], a[href*="/reels/"]')) {
+    if (!hasLoggedInNav && ((loginOrSignupLink && visibleFast(loginOrSignupLink)) || hasSavedAccountCardOrCreateBtn())) {
       return true;
     }
     return false;
@@ -5252,16 +5532,19 @@ function wxDownloadTxtFile(filename, lines) {
     if (!isMainInstagramHost()) return false;
     if (isHumanChallengePage()) return false;
     if (isCookieConsentScreen(document)) return false;
+    if (isSignupCaptchaConfirmModal()) return false;
     var p = location.pathname || '/';
     if (/^\/accounts\/(emailsignup|login|signup|logout)/i.test(p)) return false;
     if (/^\/(consent|privacy\/checks|cookies|cookie_consent)/i.test(p) || p.indexOf('/consent/') !== -1) return false;
     if (hasVisiblePasswordInput(document)) return false;
     if (findVisibleCodeInput(document)) return false;
     if (isLoggedOutLandingOrLoginPage()) return false;
-    if (/^\/accounts\/(onetap|onboarding)|^\/nux/i.test(p)) return true;
     var hasLoggedInNav = !!document.querySelector('nav, [role="navigation"], a[href="/direct/inbox/"], a[href*="/explore/"], a[href*="/reels/"], a[href*="/accounts/edit/"]');
+    if (/^\/accounts\/(onetap|onboarding)|^\/nux/i.test(p)) {
+      return !hasSavedAccountCardOrCreateBtn();
+    }
     var hasAuthLinks = !!document.querySelector('a[href*="/accounts/emailsignup"], a[href*="/accounts/login"]');
-    if (hasAuthLinks && !hasLoggedInNav) return false;
+    if ((hasAuthLinks || hasSavedAccountCardOrCreateBtn()) && !hasLoggedInNav) return false;
     var hasArticle = !!document.querySelector('article');
     return hasLoggedInNav || (hasArticle && p === '/');
   }
@@ -5358,7 +5641,7 @@ function wxDownloadTxtFile(filename, lines) {
         if (tn.parentElement && isVisibleInDialog(tn.parentElement, dlg)) rawParts.push(v);
       }
       var rawVisible = rawParts.join(' ');
-      if (/\b[A-Z2-7]{4}(?:\s+[A-Z2-7]{4}){3,}\b/.test(rawVisible)) return true;
+      if (wxExtractBase32Key(rawVisible)) return true;
 
       // 2) Visible square QR <canvas> or QR <img>
       var qrMedia = dlg.querySelectorAll('canvas, img');
@@ -5411,23 +5694,25 @@ function wxDownloadTxtFile(filename, lines) {
       txt.indexOf('2fa') !== -1
     );
 
-    if (!codeInput && (has2faDoneHeading || (exactDoneBtn !== null && has2faProgressContext))) {
-      return { screen: 'TWO_FACTOR_DONE_10_CHECK', btn: exactDoneBtn };
-    }
-
-    // 1) QR / SETUP INSTRUCTIONS SCREEN ("Инструкции по настройке" / "Копировать ключ" / "Ввести код")
     var enterCodeOnlyBtn = !codeInput
       ? findButtonByExactWords(dlg, ENTER_CODE_BTN_WORDS)
       : null;
     var hasQrPhrase = QR_SETUP_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; });
-    if (
-      !codeInput && (
-        hasQrPhrase ||
-        enterCodeOnlyBtn !== null ||
-        hasVisibleQrOrSetupKey(dlg) ||
-        extract2faKeyFromDialog(dlg) !== ''
-      )
-    ) {
+    var isQrOrSetupView = !codeInput && (
+      hasQrPhrase ||
+      enterCodeOnlyBtn !== null ||
+      hasVisibleQrOrSetupKey(dlg) ||
+      extract2faKeyFromDialog(dlg) !== ''
+    );
+    var hasMethodWordsEarly = METHOD_SCREEN_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; });
+    var startBtnEarly = findButtonByExactWords(dlg, START_BTN_WORDS);
+
+    if (!codeInput && (has2faDoneHeading || (exactDoneBtn !== null && !isQrOrSetupView && !hasMethodWordsEarly && !startBtnEarly && visibleRadios.length < 2 && has2faProgressContext))) {
+      return { screen: 'TWO_FACTOR_DONE_10_CHECK', btn: exactDoneBtn };
+    }
+
+    // 1) QR / SETUP INSTRUCTIONS SCREEN ("Инструкции по настройке" / "Копировать ключ" / "Ввести код")
+    if (isQrOrSetupView) {
       return { screen: 'TWO_FACTOR_QR_WAIT' };
     }
 
@@ -5447,17 +5732,25 @@ function wxDownloadTxtFile(filename, lines) {
         return { screen: 'TWO_FACTOR_AUTH_6DIGIT', input: codeInput };
       }
 
+      var hasGetNewCodeHint =
+        Array.isArray(GET_NEW_CODE_WORDS) &&
+        GET_NEW_CODE_WORDS.some(function (p) { return txt.indexOf(norm(p)) !== -1; });
+
+      var hasAuthAppWords = AUTH_APP_SCREEN_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; });
+
       var isEmailScreen =
         !has6DigitHint && (
           txt.indexOf('@') !== -1 ||
           has8DigitHint ||
-          EMAIL_SCREEN_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; })
+          hasGetNewCodeHint ||
+          EMAIL_SCREEN_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; }) ||
+          (!autoSession.twofaKey && (runtimeState.lastMethodAttempts || 0) === 0 && !hasAuthAppWords)
         );
 
       var isAuthAppScreen =
         !isEmailScreen && (
           has6DigitHint ||
-          AUTH_APP_SCREEN_PHRASES.some(function (p) { return txt.indexOf(p) !== -1; })
+          hasAuthAppWords
         );
 
       if (isAuthAppScreen || !isEmailScreen) {
@@ -5488,6 +5781,270 @@ function wxDownloadTxtFile(filename, lines) {
     return { screen: 'UNKNOWN' };
   }
 
+  // ---- MULTILINGUAL + LANGUAGE-INDEPENDENT AUTO-RESEND HELPERS (6-DIGIT & 8-DIGIT OTP) ----
+  var DIDNT_GET_CODE_WORDS = [
+    "i didn't get the code", "i didnt get the code", "didn't get the code", "didnt get the code", "didn’t get the code",
+    "কোড পাইনি", "কোড পাননি", "কোড আসেনি", "কোডটি পাইনি",
+    "कोड नहीं मिला", "मुझे कोड नहीं मिला", "ਕੋਡ ਨਹੀਂ ਮਿਲਿਆ", "કોડ મળ્યો નથી",
+    "コードが届かない", "コードを受け取っていません", "コードが届きません",
+    "не получили код", "не пришел код", "не пришёл код", "я не получил код", "код не пришел",
+    "no recibí el código", "no he recibido el código", "não recebi o código",
+    "je n'ai pas reçu le code", "pas reçu le code", "code nicht erhalten", "habe keinen code erhalten",
+    "kodu almadım", "kod gelmedi", "لم أتلق الرمز", "لم أحصل على الرمز", "لم يصلني الرمز",
+    "tidak menerima kode", "saya tidak menerima kode", "không nhận được mã",
+    "没有收到验证码", "沒收到驗證碼", "코드를 받지 못", "non ho ricevuto il codice",
+    "nie otrzymałem kodu", "не отримали код", "ไม่ได้รับรหัส"
+  ];
+  var RESEND_CONFIRM_WORDS = [
+    "resend confirmation code", "resend code", "send confirmation code again", "send code again", "get a new code",
+    "কনফার্মেশন কোড আবার পাঠান", "কোড আবার পাঠান", "পুনরায় পাঠান", "আবার কোড পাঠান", "নতুন কোড",
+    "कोड फिर से भेजें", "पुष्टिकरण कोड फिर से भेजें", "ਕੋਡ ਦੁਬਾਰਾ ਭੇਜੋ", "કોડ ફરીથી મોકલો",
+    "確認コードを再送信", "コードを再送信", "再送信",
+    "отправить код подтверждения повторно", "отправить код повторно", "отправить повторно", "повторно отправить",
+    "reenviar código de confirmación", "reenviar código", "reenviar o código",
+    "renvoyer le code de confirmation", "renvoyer le code",
+    "bestätigungscode erneut senden", "code erneut senden",
+    "onay kodunu tekrar gönder", "kodu tekrar gönder", "yeniden gönder",
+    "إعادة إرسال رمز التأكيد", "إعادة إرسال الرمز",
+    "kirim ulang kode konfirmasi", "kirim ulang kode", "hantar semula kod",
+    "gửi lại mã xác nhận", "gửi lại mã",
+    "重新发送验证码", "重新傳送驗證碼", "인증 코드 다시 보내기", "코드 다시 보내기",
+    "invia nuovamente il codice", "wyślij kod ponownie", "надіслати код повторно", "ส่งรหัสอีกครั้ง"
+  ];
+  var CHANGE_CONTACT_WORDS = [
+    "change mobile", "change email", "change phone", "change number", "update email",
+    "মোবাইল নম্বর বা ইমেইল পরিবর্তন", "ইমেইল পরিবর্তন", "নম্বর পরিবর্তন",
+    "मोबाइल नंबर या ईमेल बदलें", "ईमेल बदलें", "ਈਮੇਲ ਬਦਲੋ", "ઇમેઇલ બદલો",
+    "電話番号またはメールアドレスを変更", "メールアドレスを変更",
+    "изменить номер", "изменить электронный", "изменить эл", "сменить почту",
+    "cambiar número", "cambiar correo", "alterar número", "alterar email",
+    "modifier le numéro", "changer d'adresse", "mobilnummer oder e-mail ändern", "e-mail ändern",
+    "cep telefonu numarasını veya e-postayı değiştir", "تغيير رقم", "تغيير البريد",
+    "ubah nomor", "ubah email", "thay đổi số", "thay đổi email",
+    "更改手机号", "更改電子郵件", "휴대폰 번호 또는 이메일 변경", "cambia numero", "zmień numer"
+  ];
+  var GET_NEW_CODE_WORDS = ['get a new code', 'get new code', 'request a new code', 'request new code', 'send a new code', 'send new code', 'new code', 'resend code', 'send code again', 'получить новый код', 'запросить новый код', 'новый код', 'отправить код повторно', 'отримати новий код', 'новий код', 'атрымаць новы код', 'новы код', 'получаване на нов код', 'нов код', 'преузми нови код', 'нови код', 'preuzmi novi kod', 'novi kod', 'жаңа код алу', 'жаңа код', 'yangi kod olish', 'yangi kod', 'obtener un código nuevo', 'solicitar un nuevo código', 'código nuevo', 'obtener nuevo código', 'obter um novo código', 'solicitar um novo código', 'novo código', 'obter novo código', 'obtenir un nouveau code', 'recevoir un nouveau code', 'nouveau code', 'demander un nouveau code', 'neuen code anfordern', 'neuen code erhalten', 'neuer code', 'neuen code senden', 'ottieni un nuovo codice', 'ricevi un nuovo codice', 'nuovo codice', 'richiedi un nuovo codice', 'nieuwe code opvragen', 'nieuwe code aanvragen', 'een nieuwe code ontvangen', 'nieuwe code', 'obtenir un codi nou', 'codi nou', 'obține un cod nou', 'cod nou', 'uzyskaj nowy kod', 'nowy kod', 'získat nový kód', 'nový kód', 'získať nový kód', 'új kód kérése', 'új kód', 'nabavi novi kod', 'pridobi novo kodo', 'nova koda', 'gauti naują kodą', 'naujas kodas', 'saņemt jaunu kodu', 'jauns kods', 'hangi uus kood', 'uus kood', 'merr një kod të ri', 'kod i ri', 'få en ny kod', 'ny kod', 'få en ny kode', 'få ny kode', 'ny kode', 'pyydä uusi koodi', 'hanki uusi koodi', 'uusi koodi', 'fáðu nýjan kóða', 'nýr kóði', 'λήψη νέου κωδικού', 'νέος κωδικός', 'yeni bir kod al', 'yeni kod al', 'yeni kod', 'yeni kod əldə et', 'მიიღეთ ახალი კოდი', 'ახალი კოდი', 'ստանալ նոր կոդ', 'նոր կոդ', 'الحصول على رمز جديد', 'إرسال رمز جديد', 'رمز جديد', 'دریافت کد جدید', 'کد جدید', 'نیا کوڈ حاصل کریں', 'نیا کوڈ', 'קבל קוד חדש', 'קבלת קוד חדש', 'קוד חדש', 'نوی کوډ ترلاسه کړئ', 'নতুন কোড পান', 'নতুন কোড নিন', 'নতুন কোড', 'আবার কোড পাঠান', 'অন্য কোড পান', 'नया कोड प्राप्त करें', 'नया कोड पाएं', 'नया कोड', 'नयाँ कोड प्राप्त गर्नुहोस्', 'नयाँ कोड', 'नवीन कोड मिळवा', 'नवीन कोड', 'નવો કોડ મેળવો', 'નવો કોડ', 'ਨਵਾਂ ਕੋਡ ਪ੍ਰਾਪਤ ਕਰੋ', 'ਨਵਾਂ ਕੋਡ', 'புதிய குறியீட்டைப் பெறுக', 'புதிய குறியீடு', 'కొత్త కోడ్ పొందండి', 'కొత్త కోడ్', 'ಹೊಸ ಕೋಡ್ ಪಡೆಯಿರಿ', 'ಹೊಸ ಕೋಡ್', 'പുതിയ കോಡ್ നേടുക', 'പുതിയ കോಡ್', 'නව කේතයක් ලබා ගන්න', 'නව කේතය', 'ନୂଆ କୋଡ୍ ପାଆନ୍ତୁ', 'ନୂଆ କୋଡ୍', 'dapatkan kode baru', 'kode baru', 'kirim ulang kode', 'dapatkan kod baharu', 'kod baharu', 'kumuha ng bagong code', 'bagong code', 'nhận mã mới', 'mã mới', 'gửi lại mã', 'รับรหัสใหม่', 'รหัสใหม่', 'ကုဒ်အသစ်ရယူရန်', 'ទទួលបានកូដថ្មី', 'ຮັບລະຫັດໃໝ່', '新しいコードを取得', '新しいコード', 'コードを再送信', '새 코드 받기', '새 코드', '获取新验证码', '获取新代码', '獲取新驗證碼', '獲取新代碼', 'pata msimbo mpya', 'kry ’n nuwe kode', 'አዲስ ኮድ ያግኙ', 'шинэ код авах'];
+
+  function isInteractiveVisibleEl(el) {
+    if (!el || !isVisible(el)) return false;
+    if (!isButtonEnabled(el)) return false;
+    try {
+      var cs = window.getComputedStyle(el);
+      if (cs.pointerEvents === 'none') return false;
+      if (parseFloat(cs.opacity || '1') < 0.55) return false;
+    } catch (e) {}
+    return true;
+  }
+
+  function resolveClickableTarget(el) {
+    if (!el) return null;
+    var host = (el.closest && el.closest('button, [role="button"], a, [role="menuitem"], [role="listitem"], [tabindex="0"]')) || el;
+    if (isInteractiveVisibleEl(host)) return host;
+    return isInteractiveVisibleEl(el) ? el : null;
+  }
+
+  function findLeafTextClickable(scope, words, excludeEl, excludeWords) {
+    var all = Array.prototype.slice.call(scope.querySelectorAll('span, div, p, a, button'));
+    var matches = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!isVisible(el)) continue;
+      if (excludeEl && (el === excludeEl || el.contains(excludeEl) || excludeEl.contains(el))) continue;
+      if (el.querySelector && el.querySelector('input, textarea, select')) continue;
+      var txt = norm(el.textContent || el.getAttribute('aria-label') || '');
+      if (!txt || txt.length > 95) continue;
+      if (excludeWords && excludeWords.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) continue;
+      if (!words.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) continue;
+      matches.push(el);
+    }
+    if (!matches.length) return null;
+    // Prefer innermost (leaf) matching element so we never click a giant parent wrapper
+    var leaf = matches.filter(function (a) {
+      return !matches.some(function (b) { return b !== a && a.contains(b); });
+    });
+    for (var j = 0; j < leaf.length; j++) {
+      var target = resolveClickableTarget(leaf[j]);
+      if (target && !(excludeEl && (target === excludeEl || target.contains(excludeEl) || excludeEl.contains(target)))) {
+        return target;
+      }
+    }
+    return null;
+  }
+
+  function findStep2DidntGetCodeBtn(codeInput, contBtn) {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], a, [tabindex="0"]'));
+    // 1) Multilingual text match on interactive controls first
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!isInteractiveVisibleEl(el)) continue;
+      if (contBtn && (el === contBtn || el.contains(contBtn) || contBtn.contains(el))) continue;
+      var txt = norm(el.textContent || el.getAttribute('aria-label') || '');
+      if (!txt || txt.length > 90) continue;
+      if (DIDNT_GET_CODE_WORDS.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) {
+        return el;
+      }
+    }
+    // 1b) Mobile WebView fallback: leaf span/div text matching "I didn't get the code"
+    var leafDidnt = findLeafTextClickable(document, DIDNT_GET_CODE_WORDS, contBtn, null);
+    if (leafDidnt) return leafDidnt;
+
+    // 2) Language-independent structural/positional fallback:
+    // Full-width secondary button directly below the primary Continue button (and above "I already have an account" link)
+    var anchorRect = (contBtn && contBtn.getBoundingClientRect) ? contBtn.getBoundingClientRect()
+      : ((codeInput && codeInput.getBoundingClientRect) ? codeInput.getBoundingClientRect() : null);
+    if (!anchorRect) return null;
+    var candidates = [];
+    for (var j = 0; j < nodes.length; j++) {
+      var b = nodes[j];
+      if (!isInteractiveVisibleEl(b)) continue;
+      if (contBtn && (b === contBtn || b.contains(contBtn) || contBtn.contains(b))) continue;
+      var tag = (b.tagName || '').toUpperCase();
+      if (tag === 'A') continue;
+      var r = b.getBoundingClientRect();
+      if (r.width < 110 || r.height < 26 || r.height > 78) continue;
+      if (r.top < anchorRect.bottom - 4 || r.top > anchorRect.bottom + 145) continue;
+      var bt = norm(b.textContent || b.getAttribute('aria-label') || '');
+      if (!bt || bt.length > 90) continue;
+      if (bt.indexOf('already have') !== -1 || bt.indexOf('log in') !== -1 || bt.indexOf('already') !== -1) continue;
+      candidates.push({ el: b, top: r.top });
+    }
+    if (candidates.length > 0) {
+      candidates.sort(function (a, b) { return a.top - b.top; });
+      return candidates[0].el;
+    }
+    return null;
+  }
+
+  function findStep2ResendModalOption() {
+    // Locate active modal/sheet ("Didn't get the code?" with 2 rows: Resend confirmation code + Change mobile number or email)
+    var dialogs = Array.prototype.slice.call(document.querySelectorAll('[role="dialog"], [aria-modal="true"]'));
+    var scopes = [];
+    for (var di = dialogs.length - 1; di >= 0; di--) {
+      if (isVisible(dialogs[di])) scopes.push(dialogs[di]);
+    }
+    if (runtimeState.step2ResendPendingModal) {
+      scopes.push(document);
+    }
+    for (var si = 0; si < scopes.length; si++) {
+      var scope = scopes[si];
+      var nodes = Array.prototype.slice.call(scope.querySelectorAll('button, [role="button"], [role="listitem"], [role="menuitem"], [tabindex="0"], a'));
+      // 1) Explicit multilingual keyword match for "Resend confirmation code"
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!isInteractiveVisibleEl(el)) continue;
+        var txt = norm(el.textContent || el.getAttribute('aria-label') || '');
+        if (!txt || txt.length > 100) continue;
+        if (CHANGE_CONTACT_WORDS.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) continue;
+        if (RESEND_CONFIRM_WORDS.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) {
+          return el;
+        }
+      }
+      // 1b) Mobile sheet fallback: leaf span/div text matching "Resend confirmation code"
+      var leafResend = findLeafTextClickable(scope, RESEND_CONFIRM_WORDS, null, CHANGE_CONTACT_WORDS);
+      if (leafResend) return leafResend;
+
+      // 2) Language-independent structural fallback: 2 stacked option rows inside modal/sheet -> ALWAYS pick the 1st (topmost) option!
+      var isModalScope = scope !== document;
+      if (isModalScope || runtimeState.step2ResendPendingModal) {
+        var rows = [];
+        for (var j = 0; j < nodes.length; j++) {
+          var rowEl = nodes[j];
+          if (!isInteractiveVisibleEl(rowEl)) continue;
+          var r = rowEl.getBoundingClientRect();
+          if (r.width < 120 || r.height < 30 || r.height > 96) continue;
+          var rt = norm(rowEl.textContent || rowEl.getAttribute('aria-label') || '');
+          if (!rt || rt.length < 3 || rt.length > 100) continue;
+          if (rt === 'close' || rt === 'cancel' || rt === 'back' || rt === 'x') continue;
+          if (CHANGE_CONTACT_WORDS.some(function (w) { return rt.indexOf(norm(w)) !== -1; })) continue;
+          rows.push({ el: rowEl, top: r.top, bottom: r.bottom });
+        }
+        var leafRows = rows.filter(function (a) {
+          return !rows.some(function (b) { return b.el !== a.el && a.el.contains(b.el); });
+        });
+        leafRows.sort(function (a, b) { return a.top - b.top; });
+        if (leafRows.length >= 2) {
+          var gap = leafRows[1].top - leafRows[0].bottom;
+          if (gap >= -6 && gap <= 40) {
+            return leafRows[0].el;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function findTwoFactorGetNewCodeBtn(dlg, codeInput, contBtn) {
+    var scope = dlg || document;
+    var nodes = Array.prototype.slice.call(scope.querySelectorAll('button, [role="button"], a, [tabindex="0"]'));
+    // 1) Multilingual keyword match on interactive controls first
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!isInteractiveVisibleEl(el)) continue;
+      if (contBtn && (el === contBtn || el.contains(contBtn) || contBtn.contains(el))) continue;
+      var txt = norm(el.textContent || el.getAttribute('aria-label') || '');
+      if (!txt || txt.length > 85) continue;
+      if (GET_NEW_CODE_WORDS.some(function (w) { return txt.indexOf(norm(w)) !== -1; })) {
+        return el;
+      }
+    }
+    // 1b) Mobile WebView fallback: Meta often renders "↻ Get a new code" as a span/div without button role!
+    var leafNewCode = findLeafTextClickable(scope, GET_NEW_CODE_WORDS, contBtn, null);
+    if (leafNewCode) return leafNewCode;
+
+    // 2) Language-independent structural/positional fallback:
+    // Clickable inline button/row strictly between the Code input (below its bottom) and the Continue button (above its top)
+    if (codeInput && codeInput.getBoundingClientRect) {
+      var inpRect = codeInput.getBoundingClientRect();
+      // Locate bottom-most Continue CTA via geometry only (Continue is disabled while code box is empty!)
+      var ctaNodes = nodes.filter(function (b) {
+        if (!isVisible(b) || (b.tagName || '').toUpperCase() === 'A') return false;
+        var bt = norm(b.textContent || b.getAttribute('aria-label') || '');
+        if (bt && GET_NEW_CODE_WORDS.some(function (w) { return bt.indexOf(norm(w)) !== -1; })) return false;
+        var r = b.getBoundingClientRect();
+        return r.width >= Math.max(150, inpRect.width * 0.55) && r.height >= 34 && r.top > inpRect.bottom + 32;
+      }).sort(function (a, b) {
+        return b.getBoundingClientRect().top - a.getBoundingClientRect().top;
+      });
+      var effectiveCont = ctaNodes.length > 0 ? ctaNodes[0] : contBtn;
+      var contTop = (effectiveCont && effectiveCont.getBoundingClientRect) ? effectiveCont.getBoundingClientRect().top : (inpRect.bottom + 145);
+      var midNodes = Array.prototype.slice.call(scope.querySelectorAll('button, [role="button"], a, [tabindex="0"], div, span'));
+      var midCandidates = [];
+      for (var j = 0; j < midNodes.length; j++) {
+        var b = midNodes[j];
+        if (!isInteractiveVisibleEl(b)) continue;
+        if (effectiveCont && (b === effectiveCont || b.contains(effectiveCont) || effectiveCont.contains(b))) continue;
+        if (b.querySelector && b.querySelector('input, textarea')) continue;
+        var r = b.getBoundingClientRect();
+        if (r.width < 36 || r.height < 16 || r.height > 72) continue;
+        if (r.top < inpRect.bottom - 2 || r.bottom > contTop - 2) continue;
+        var bt = norm(b.textContent || b.getAttribute('aria-label') || '');
+        if (!bt || bt.length < 3 || bt.length > 85) continue;
+        if (bt === 'close' || bt === 'back' || bt === 'x') continue;
+        var tag = (b.tagName || '').toUpperCase();
+        var isExplicit = tag === 'BUTTON' || tag === 'A' || b.getAttribute('role') === 'button' || b.getAttribute('tabindex') === '0';
+        var hasSvg = !!(b.querySelector && b.querySelector('svg'));
+        var isPointer = false;
+        try { isPointer = window.getComputedStyle(b).cursor === 'pointer'; } catch (e) {}
+        if (!isExplicit && !hasSvg && !isPointer) continue;
+        midCandidates.push({ el: b, top: r.top, hasSvg: hasSvg, isExplicit: isExplicit });
+      }
+      var expMid = midCandidates.filter(function (a) { return a.isExplicit; });
+      var poolMid = expMid.length > 0 ? expMid : midCandidates;
+      var leafMid = poolMid.filter(function (a) {
+        return !poolMid.some(function (b) { return b.el !== a.el && a.el.contains(b.el); });
+      });
+      if (leafMid.length > 0) {
+        leafMid.sort(function (a, b) {
+          if (a.isExplicit !== b.isExplicit) return a.isExplicit ? -1 : 1;
+          if (a.hasSvg !== b.hasSvg) return a.hasSvg ? -1 : 1;
+          return a.top - b.top;
+        });
+        return resolveClickableTarget(leafMid[0].el) || leafMid[0].el;
+      }
+    }
+    return null;
+  }
+
   // ---- AUTO-DETECT CURRENT www.instagram.com SCREEN ----
   function detectMainInstagramScreen() {
     var p = location.pathname || '/';
@@ -5511,6 +6068,22 @@ function wxDownloadTxtFile(filename, lines) {
       var cookieBtn = findCookieAcceptButton(document);
       if (cookieBtn) return { screen: 'COOKIE_CONSENT_ACCEPT', btn: cookieBtn };
       return { screen: 'UNKNOWN' };
+    }
+
+    // 0d) reCAPTCHA Enterprise confirmation modal ("Help us confirm it's you")
+    // MUST run BEFORE Signup Code / Signup Form / Login so tool waits calmly until reCAPTCHA is solved, then auto-clicks Next!
+    if (isSignupCaptchaConfirmModal()) {
+      disarmLogout('Signup reCAPTCHA confirm modal active');
+      return { screen: 'SIGNUP_CAPTCHA_CONFIRM', btn: findCaptchaConfirmButton() };
+    }
+
+    // 0e) Step 2 "Didn't get the code?" modal/sheet -> ONLY when NOT on Step 1 password form AND modal/dialog is actually open!
+    if (!hasVisiblePasswordInput(document) && !runtimeState.step2Submitted && (runtimeState.step2ResendPendingModal || !!document.querySelector('[role="dialog"], [aria-modal="true"]'))) {
+      var resendOptBtn = findStep2ResendModalOption();
+      if (resendOptBtn) {
+        disarmLogout('Step 2 resend confirmation modal active');
+        return { screen: 'SIGNUP_RESEND_MODAL_2', btn: resendOptBtn };
+      }
     }
 
     // 1) Visible verification code input -> Step 2 (MUST check BEFORE /accounts/emailsignup URL check,
@@ -5572,7 +6145,7 @@ function wxDownloadTxtFile(filename, lines) {
     }
     if (!runtimeState.running || stepTickBusy) return;
     if (fillingSignupNow) {
-      if (!(isMainInstagramHost() && isHumanChallengePage())) return;
+      if (!(isMainInstagramHost() && (isHumanChallengePage() || isSignupCaptchaConfirmModal()))) return;
       fillingSignupNow = false;
     }
     stepTickBusy = true;
@@ -5690,6 +6263,23 @@ function wxDownloadTxtFile(filename, lines) {
           return;
         }
 
+        // RECAPTCHA CONFIRMATION MODAL -> Wait patiently while locked, auto-click Next when unlocked!
+        if (main.screen === 'SIGNUP_CAPTCHA_CONFIRM') {
+          if (main.btn && isButtonEnabled(main.btn)) {
+            if (now - (runtimeState.lastCaptchaConfirmClickAt || 0) >= 2500) {
+              runtimeState.lastCaptchaConfirmClickAt = now;
+              runtimeState.signupSubmitted = true;
+              saveState();
+              setStatusLabel('reCAPTCHA solved — clicking Next...');
+              log('Step 1.5: reCAPTCHA solved -> clicking "' + String(main.btn.textContent || main.btn.value || 'Next').trim() + '"');
+              await safeClickButton(main.btn, myToken, myStopSig);
+            }
+          } else {
+            setStatusLabel('Step 1.5: Complete reCAPTCHA — auto-clicks Next when unlocked...');
+          }
+          return;
+        }
+
         // AUTO-REDIRECT FROM LOGIN / LOGGED-OUT LANDING PAGE TO /accounts/emailsignup/
         if (main.screen === 'LOGIN_REDIRECT_TO_SIGNUP') {
           if (now - (runtimeState.lastSignupRedirectAt || 0) > 2500) {
@@ -5730,8 +6320,25 @@ function wxDownloadTxtFile(filename, lines) {
           return;
         }
 
-        // STEP 2: 6-Digit Signup Verification Code -> STRICT ONE-SHOT Continue click!
-        // Once clicked, NEVER check the 6-digit box again and NEVER click again — ONLY wait for the next page (Step 3)!
+        // STEP 2 RESEND MODAL ("Didn't get the code?" -> 1st option "Resend confirmation code")
+        if (main.screen === 'SIGNUP_RESEND_MODAL_2') {
+          if (now - (runtimeState.step2LastResendDoneAt || 0) < 2500) {
+            return;
+          }
+          runtimeState.step2ResendCount = (runtimeState.step2ResendCount || 0) + 1;
+          runtimeState.step2LastResendDoneAt = Date.now();
+          runtimeState.step2ResendPendingModal = false;
+          runtimeState.step2DidntGetClickAt = 0;
+          runtimeState.step2DidntGetClickAttempts = 0;
+          saveState();
+          setStatusLabel('Step 2: Waiting for 6-digit code (resend ' + runtimeState.step2ResendCount + '/2)...');
+          log('Step 2: Clicking 1st resend modal option "' + String(main.btn.textContent || '').trim() + '" (' + runtimeState.step2ResendCount + '/2)');
+          await safeClickButton(main.btn, myToken, myStopSig);
+          return;
+        }
+
+        // STEP 2: 6-Digit Signup Verification Code -> STRICT ONE-SHOT Continue click + Auto-Resend (30s first, then +10s, max 2)!
+        // Once Continue is clicked, NEVER check the 6-digit box again and NEVER click again — ONLY wait for the next page (Step 3)!
         if (main.screen === 'SIGNUP_CODE_2') {
           if (runtimeState.step2Submitted) {
             setStatusLabel('Step 2: Continue clicked — waiting for next page...');
@@ -5744,6 +6351,45 @@ function wxDownloadTxtFile(filename, lines) {
               d6s = onlyDigits(main.input.value || '');
             }
             if (d6s.length < CONFIG.SIGNUP_CODE_LEN) {
+              // Auto-resend 6-digit code (Manual / Auto OTP / Auto TG): 1st at 30s, 2nd at +10s (max 2, zero double-click)
+              if (d6s.length === 0 && !window.__wxNativeAutoResend) {
+                if (!runtimeState.step2FirstSeenAt) {
+                  runtimeState.step2FirstSeenAt = now;
+                  saveState();
+                }
+                var s2Resends = runtimeState.step2ResendCount || 0;
+                if (s2Resends < 2) {
+                  var s2WaitMs = s2Resends === 0 ? 30000 : 10000;
+                  var s2Anchor = s2Resends === 0 ? runtimeState.step2FirstSeenAt : (runtimeState.step2LastResendDoneAt || runtimeState.step2FirstSeenAt);
+                  if (s2Anchor > 0 && (now - s2Anchor) >= s2WaitMs) {
+                    var sinceDidntClick = now - (runtimeState.step2DidntGetClickAt || 0);
+                    if (!runtimeState.step2ResendPendingModal || sinceDidntClick >= 3200) {
+                      if ((runtimeState.step2DidntGetClickAttempts || 0) < 2) {
+                        var contBtnRef = findPrimaryActionButton(document, CONTINUE_NEXT_WORDS, EXCLUDE_SECONDARY_WORDS);
+                        var didntBtn = findStep2DidntGetCodeBtn(main.input, contBtnRef);
+                        if (didntBtn) {
+                          runtimeState.step2ResendPendingModal = true;
+                          runtimeState.step2DidntGetClickAt = Date.now();
+                          runtimeState.step2DidntGetClickAttempts = (runtimeState.step2DidntGetClickAttempts || 0) + 1;
+                          saveState();
+                          setStatusLabel('Step 2: Waiting for 6-digit code (opening resend ' + (s2Resends + 1) + '/2)...');
+                          log('Step 2: No 6-digit code after ' + Math.round(s2WaitMs / 1000) + 's — clicking "' + String(didntBtn.textContent || '').trim() + '" (resend ' + (s2Resends + 1) + '/2, attempt ' + runtimeState.step2DidntGetClickAttempts + ')');
+                          await safeClickButton(didntBtn, myToken, myStopSig);
+                          return;
+                        }
+                      } else {
+                        // Direct-resend fallback (if no secondary modal opened after 2 clean attempts)
+                        runtimeState.step2ResendCount = s2Resends + 1;
+                        runtimeState.step2LastResendDoneAt = Date.now();
+                        runtimeState.step2ResendPendingModal = false;
+                        runtimeState.step2DidntGetClickAt = 0;
+                        runtimeState.step2DidntGetClickAttempts = 0;
+                        saveState();
+                      }
+                    }
+                  }
+                }
+              }
               setStatusLabel('Step 2: Waiting for 6-digit code...');
               return;
             }
@@ -5891,8 +6537,9 @@ function wxDownloadTxtFile(filename, lines) {
 
         // QR / SETUP KEY SCREEN -> Copy Base32 2FA key to clipboard, then click Enter/Next to advance to 6-digit screen when Auto 2FA is ON
         if (ac.screen === 'TWO_FACTOR_QR_WAIT') {
-          if (runtimeState.step10RedirectDone) {
+          if (runtimeState.step10RedirectDone || runtimeState.authCodeSubmitted) {
             runtimeState.step10RedirectDone = false;
+            runtimeState.authCodeSubmitted = false;
             saveState();
           }
           var extractedKey = extract2faKeyFromDialog(dlg);
@@ -5945,6 +6592,36 @@ function wxDownloadTxtFile(filename, lines) {
           }
           if (extSettings.autoTotp && autoSession.twofaKey) {
             await wxSyncUtcClockAsync(false);
+          }
+          // Recover cleanly if Meta returned an inline red error / alert on a previously submitted 6-digit code
+          if (runtimeState.lastAuthAttempts > 0 && (now - runtimeState.lastAuthClickAt >= 2400) && (runtimeState.totpRefreshCount || 0) < 3) {
+            var hasAuthErr = false;
+            try {
+              var alertNodes = dlg.querySelectorAll('[role="alert"], [aria-live="assertive"], span, div, p');
+              for (var ae = 0; ae < alertNodes.length; ae++) {
+                var aEl = alertNodes[ae];
+                if (!isVisibleInDialog(aEl, dlg === document.body ? null : dlg)) continue;
+                var aTxt = String(aEl.innerText || aEl.textContent || '').trim();
+                if (aTxt.length < 6 || aTxt.length > 160) continue;
+                if (aEl.getAttribute('role') === 'alert' || aEl.getAttribute('aria-live') === 'assertive' || isRedDestructiveText(aEl)) {
+                  hasAuthErr = true;
+                  break;
+                }
+              }
+            } catch (e) {}
+            if (hasAuthErr && extSettings.autoTotp && autoSession.twofaKey) {
+              await wxSyncUtcClockAsync(true);
+              var freshRecovery = await wxComputeTotpAsync(autoSession.twofaKey);
+              if (freshRecovery && freshRecovery.length === 6 && freshRecovery !== runtimeState.lastAuthCode) {
+                runtimeState.totpRefreshCount = (runtimeState.totpRefreshCount || 0) + 1;
+                runtimeState.authCodeSubmitted = false;
+                runtimeState.lastAuthCode = '';
+                runtimeState.lastAuthAttempts = 0;
+                await fillField(ac.input, freshRecovery, '2FA 6-digit TOTP (error recovery)');
+                if (onlyDigits(ac.input.value || '') !== freshRecovery) setNativeValue(ac.input, freshRecovery);
+                await saveStateAsync();
+              }
+            }
           }
           setStatusLabel('Step 9–10: Waiting for 6-digit 2FA code...');
           var d6 = onlyDigits(ac.input.value || '');
@@ -6056,7 +6733,7 @@ function wxDownloadTxtFile(filename, lines) {
                 if (!isActiveRun(myToken)) return;
                 if (onlyDigits(ac.input.value || '') !== d8) return;
               }
-              var contEmailBtn = findPrimaryActionButton(dlg, CONTINUE_NEXT_WORDS, EXCLUDE_SECONDARY_WORDS);
+              var contEmailBtn = findPrimaryActionButton(dlg, CONTINUE_NEXT_WORDS, EXCLUDE_SECONDARY_WORDS.concat(GET_NEW_CODE_WORDS));
               if (contEmailBtn && isButtonEnabled(contEmailBtn)) {
                 runtimeState.lastEmail2faCode = d8;
                 runtimeState.lastEmailAttempts = isNewEmailCode ? 1 : 2;
@@ -6068,6 +6745,38 @@ function wxDownloadTxtFile(filename, lines) {
               }
             }
             return;
+          }
+          // Auto-resend 8-digit 2FA email code ("Get a new code"): 1st at 15s, 2nd after 12–15s once button re-enables (max 2, zero double-click)
+          if (d8.length === 0 && !runtimeState.lastEmail2faCode && !window.__wxNativeAutoResend) {
+            if (!runtimeState.email8FirstSeenAt) {
+              runtimeState.email8FirstSeenAt = now;
+              saveState();
+            }
+            var e8Resends = runtimeState.email8ResendCount || 0;
+            if (e8Resends < 2) {
+              var contRef8 = findPrimaryActionButton(dlg, CONTINUE_NEXT_WORDS, EXCLUDE_SECONDARY_WORDS.concat(GET_NEW_CODE_WORDS));
+              var newCodeBtn = findTwoFactorGetNewCodeBtn(dlg, ac.input, contRef8);
+              if (e8Resends === 1 && !newCodeBtn) {
+                runtimeState.email8ResendBtnSawHidden = true;
+              }
+              var readyForResend8 = false;
+              if (e8Resends === 0) {
+                readyForResend8 = (now - runtimeState.email8FirstSeenAt) >= 15000;
+              } else if (e8Resends === 1) {
+                var minGap8 = runtimeState.email8ResendBtnSawHidden ? 12000 : 15000;
+                readyForResend8 = (now - (runtimeState.email8LastResendClickAt || 0)) >= minGap8;
+              }
+              if (readyForResend8 && newCodeBtn) {
+                runtimeState.email8ResendCount = e8Resends + 1;
+                runtimeState.email8LastResendClickAt = Date.now();
+                runtimeState.email8ResendBtnSawHidden = false;
+                saveState();
+                setStatusLabel('Step 5–7: Waiting for 8-digit email code (resend ' + runtimeState.email8ResendCount + '/2)...');
+                log('Step 5–7: No 8-digit code yet — clicking "' + String(newCodeBtn.textContent || '').trim() + '" (' + runtimeState.email8ResendCount + '/2)');
+                await safeClickButton(newCodeBtn, myToken, myStopSig);
+                return;
+              }
+            }
           }
           setStatusLabel('Step 5–7: Waiting for 8-digit email code...');
           return;
@@ -7075,6 +7784,16 @@ function wxDownloadTxtFile(filename, lines) {
     runtimeState.signupSubmitted = false;
     runtimeState.lastSignupFillAt = 0;
     runtimeState.lastSignupRedirectAt = 0;
+    runtimeState.step2FirstSeenAt = 0;
+    runtimeState.step2ResendCount = 0;
+    runtimeState.step2DidntGetClickAt = 0;
+    runtimeState.step2DidntGetClickAttempts = 0;
+    runtimeState.step2ResendPendingModal = false;
+    runtimeState.step2LastResendDoneAt = 0;
+    runtimeState.email8FirstSeenAt = 0;
+    runtimeState.email8ResendCount = 0;
+    runtimeState.email8LastResendClickAt = 0;
+    runtimeState.email8ResendBtnSawHidden = false;
 
     if (!data.password && !data.email && !data.username) {
       if (isAccountsCenterHost() || isHumanChallengePage() || findVisibleCodeInput(document) || looksLikeLoggedInHome()) {
@@ -7083,6 +7802,15 @@ function wxDownloadTxtFile(filename, lines) {
         return;
       }
       updatePanelUI('Enter account info first, then click Run.');
+      return;
+    }
+
+    // If already on Accounts Center (e.g. cross-origin 2FA navigation on Android/Browser),
+    // start 2FA automation immediately on this page — NEVER redirect back to /accounts/emailsignup/!
+    if (isAccountsCenterHost()) {
+      setPhase(PHASES.SIGNUP_AND_2FA, true, 'Step 4: Starting 2FA on Accounts Center...');
+      await saveStateAsync();
+      automationTick();
       return;
     }
 
@@ -7310,6 +8038,79 @@ function wxDownloadTxtFile(filename, lines) {
           notifyAndroidHostState();
           return false;
         },
+        isRunning: function () {
+          return !!runtimeState.running;
+        },
+        resetTaskState: function () {
+          autoSession.twofaKey = '';
+          autoSession.lastCookies = '';
+          autoSession.twofaDone = false;
+          autoSession.savedCurrent = false;
+          autoSession.activeAccountSig = '';
+          autoSession.lastQrActionAt = 0;
+          autoSession.lastTotpFillAt = 0;
+          runtimeState.activeAccountSig = '';
+          runtimeState.running = false;
+          runtimeState.phase = PHASES.IDLE;
+          runtimeState.statusLabel = 'Idle — Preparing next account...';
+          runtimeState.logoutArmed = false;
+          runtimeState.logoutArmedAt = 0;
+          runtimeState.step2Submitted = false;
+          runtimeState.step3RedirectDone = false;
+          runtimeState.authCodeSubmitted = false;
+          runtimeState.step10RedirectDone = false;
+          runtimeState.logoutWaitStartedAt = 0;
+          runtimeState.cookiesCopiedBeforeLogout = false;
+          runtimeState.lastSignupCode = '';
+          runtimeState.lastEmail2faCode = '';
+          runtimeState.lastEmailAttempts = 0;
+          runtimeState.lastEmailClickAt = 0;
+          runtimeState.lastAuthCode = '';
+          runtimeState.lastAuthAttempts = 0;
+          runtimeState.lastAuthClickAt = 0;
+          runtimeState.lastMethodAttempts = 0;
+          runtimeState.lastMethodClickAt = 0;
+          runtimeState.lastStartAttempts = 0;
+          runtimeState.lastStartClickAt = 0;
+          runtimeState.step2FirstSeenAt = 0;
+          runtimeState.step2ResendCount = 0;
+          runtimeState.step2DidntGetClickAt = 0;
+          runtimeState.step2DidntGetClickAttempts = 0;
+          runtimeState.step2ResendPendingModal = false;
+          runtimeState.step2LastResendDoneAt = 0;
+          runtimeState.email8FirstSeenAt = 0;
+          runtimeState.email8ResendCount = 0;
+          runtimeState.email8LastResendClickAt = 0;
+          runtimeState.email8ResendBtnSawHidden = false;
+          try { clearLastCapturedCookies(); } catch (e) {}
+          try { clearCookie(LOGOUT_ARM_COOKIE); } catch (e) {}
+          try { persistAutoSession(); } catch (e) {}
+          try { saveState(); } catch (e) {}
+          try { resetBgWorkflowFlags(); } catch (e) {}
+          notifyAndroidHostState();
+          return true;
+        },
+        resetStep2ForRetry: function () {
+          runtimeState.step2Submitted = false;
+          runtimeState.lastSignupCode = '';
+          runtimeState.lastSignupClickAt = 0;
+          try { saveState(); } catch (e) {}
+          notifyAndroidHostState();
+          return true;
+        },
+        ensureRunning: function (nextListText) {
+          var incomingText = typeof nextListText === 'string' ? nextListText : '';
+          var incomingSig = incomingText.trim() ? computeAccountInputSig(incomingText, extSettings.workflowMode) : '';
+          var curSig = runtimeState.activeAccountSig || autoSession.activeAccountSig || '';
+          var accountChanged = Boolean(incomingSig && curSig && incomingSig !== curSig);
+          if (runtimeState.running && !accountChanged) return true;
+          if (incomingText.trim()) {
+            if (textarea) textarea.value = incomingText;
+            saveListText(incomingText);
+          }
+          startFullRun(true);
+          return true;
+        },
         startRun: function (nextListText) {
           if (typeof nextListText === 'string') {
             if (textarea) textarea.value = nextListText;
@@ -7345,6 +8146,7 @@ function wxDownloadTxtFile(filename, lines) {
             if (typeof patch.autoTotp === 'boolean') extSettings.autoTotp = patch.autoTotp;
             if (typeof patch.autoNextAccount === 'boolean') extSettings.autoNextAccount = patch.autoNextAccount;
             if (typeof patch.autoSkipHuman === 'boolean') extSettings.autoSkipHuman = patch.autoSkipHuman;
+            if (typeof patch.nativeAutoResend === 'boolean') window.__wxNativeAutoResend = patch.nativeAutoResend;
             if (typeof patch.saveAccounts === 'boolean') extSettings.saveAccounts = patch.saveAccounts;
             if (typeof patch.saveEmail === 'boolean') extSettings.saveEmail = patch.saveEmail;
             if (typeof patch.save2fa === 'boolean') extSettings.save2fa = patch.save2fa;
